@@ -7,7 +7,6 @@ class PxScene;
 namespace Rava {
 class Entity;
 class Scene {
-	friend class Editor;
 	friend class Engine;
 
    public:

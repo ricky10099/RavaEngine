@@ -3,7 +3,6 @@
 #include "Framework/RavaEngine.h"
 #include "Framework/Resources/Texture.h"
 #include "Framework/Camera.h"
-#include "Framework/Input.h"
 #include "Framework/Entity.h"
 #include "Framework/Components.h"
 
@@ -20,10 +19,6 @@ Engine::Engine() {
 
 	m_context = std::make_unique<Vulkan::Context>(&m_ravaWindow);
 	m_renderer.Init();
-	m_editorCamera.SetPerspectiveProjection(
-		glm::radians(50.f), static_cast<float>(m_ravaWindow.Width()) / m_ravaWindow.Height(), 0.1f, 100.f
-	);
-	m_editorCamera.SetViewYXZ(m_editorCameraPosition, m_editorCameraRotation);
 }
 
 Engine::~Engine() {}
@@ -34,7 +29,6 @@ void Engine::Run() {
 	}
 
 	m_timeLastFrame = std::chrono::high_resolution_clock::now();
-	m_physicsSystem.Pause();
 	while (!m_ravaWindow.ShouldClose()) {
 		if (frameLimit != 0) {
 			m_targetFrameTime = 1.0f / frameLimit;
@@ -43,25 +37,19 @@ void Engine::Run() {
 		m_timestep      = newTime - m_timeLastFrame;
 		m_timeLastFrame = newTime;
 
-		switch (engineState) {
-			case EngineState::Run:
-				UpdatePhysics();
-				UpdateSceneCamera();
-				UpdateSceneAndEntities();
-				RunButton();
-				break;
-			case EngineState::Debug:
-				UpdatePhysics();
-				UpdateSceneAndEntities();
-				[[fallthrough]];
-			case EngineState::Edit:
-				EditorInputHandle();
-				UpdateEditorCamera();
-				break;
+		if (m_isPlaying) {
+			UpdatePhysics();
+			UpdateSceneCamera();
+			UpdateSceneAndEntities();
+		}
+		if (m_layer) {
+			m_layer->Update();
 		}
 
 		m_renderer.BeginFrame();
-		m_renderer.UpdateEditor(m_currentScene.get());
+		if (m_layer) {
+			m_layer->Organize(m_currentScene.get());
+		}
 		UpdateRigidBodyTransform();
 		m_renderer.UpdateAnimations(m_currentScene->GetRegistry());
 		m_renderer.RenderpassEntities(m_currentScene->GetRegistry(), m_mainCamera);
@@ -85,7 +73,6 @@ void Engine::LoadScene(Unique<Scene> scene) {
 		m_currentScene->ClearScene();
 		m_currentScene.reset();
 	}
-	m_renderer.ResetEditor();
 	m_currentScene = std::move(scene);
 	m_accumulator  = 0.0f;
 	ENGINE_INFO("Initializing {0}", m_currentScene->GetName());
@@ -94,6 +81,35 @@ void Engine::LoadScene(Unique<Scene> scene) {
 	for (auto& entity : m_currentScene->m_entities) {
 		entity->Init();
 	}
+	if (m_layer) {
+		m_layer->SceneLoaded();
+	}
+}
+
+void Engine::AttachLayer(Unique<EngineLayer> layer) {
+	m_layer = std::move(layer);
+	m_renderer.AttachLayer(m_layer.get());
+
+	// the layer decides when to play
+	m_isPlaying = false;
+	m_physicsSystem.Pause();
+}
+
+void Engine::Play() {
+	m_isPlaying = true;
+	m_physicsSystem.Unpause();
+}
+
+void Engine::Stop() {
+	m_isPlaying = false;
+	m_physicsSystem.Pause();
+	m_physicsSystem.DisconnectPVD();
+	vkDeviceWaitIdle(VKContext->GetLogicalDevice());
+
+	// load the scene again from the beginning
+	m_currentScene->ClearScene();
+	auto scene = std::move(m_currentScene);
+	LoadScene(std::move(scene));
 }
 
 void Engine::UpdateTitleFPS(std::chrono::steady_clock::time_point newTime) {
@@ -109,119 +125,6 @@ void Engine::UpdateTitleFPS(std::chrono::steady_clock::time_point newTime) {
 		m_frameCount        = 0;
 		m_fpsLastUpdateTime = newTime;
 	}
-}
-
-void Engine::EditorInputHandle() {
-	static glm::vec3 currentRotation{0.0f};
-	if (Input::IsMouseButtonDown(Mouse::Button1)) {
-		m_mouseRotateStartPos = Input::GetMousePosition();
-		currentRotation       = m_editorCameraRotation;
-	}
-
-	if (Input::IsMouseButtonPress(Mouse::Button1)) {
-		glm::vec3 moveDirection{0.0f};
-		glm::vec3 rotation{0.0f};
-
-		if (Input::IsKeyPress(Key::W)) {
-			moveDirection += m_editorCameraForward;
-		}
-		if (Input::IsKeyPress(Key::S)) {
-			moveDirection -= m_editorCameraForward;
-		}
-		if (Input::IsKeyPress(Key::A)) {
-			moveDirection -= m_editorCameraRight;
-		}
-		if (Input::IsKeyPress(Key::D)) {
-			moveDirection += m_editorCameraRight;
-		}
-		if (Input::IsKeyPress(Key::Q)) {
-			moveDirection += m_editorCameraUp;
-		}
-		if (Input::IsKeyPress(Key::E)) {
-			moveDirection -= m_editorCameraUp;
-		}
-
-		if (Input::IsMouseButtonDown()) {
-			m_mouseTranslateStartPos = Input::GetMousePosition();
-		}
-
-		if (Input::IsMouseButtonPress()) {
-			if (Input::GetMouseY() - m_mouseTranslateStartPos.y > 100.0f) {
-				moveDirection -= m_editorCameraForward;
-			} else if (Input::GetMouseY() - m_mouseTranslateStartPos.y < -100.0f) {
-				moveDirection += m_editorCameraForward;
-			}
-
-			if (Input::GetMouseX() - m_mouseTranslateStartPos.x > 100.0f) {
-				moveDirection += m_editorCameraUp;
-			} else if (Input::GetMouseX() - m_mouseTranslateStartPos.x < -100.0f) {
-				moveDirection -= m_editorCameraUp;
-			}
-		} else {
-			rotation.y = (Input::GetMouseX() - m_mouseRotateStartPos.x) / m_ravaWindow.Width();
-			rotation.x = (Input::GetMouseY() - m_mouseRotateStartPos.y) / m_ravaWindow.Height();
-		}
-
-		if (glm::dot(rotation, rotation) > std::numeric_limits<float>::epsilon()) {
-			m_editorCameraRotation = currentRotation - 1.0f * rotation;
-		}
-		if (glm::dot(moveDirection, moveDirection) > std::numeric_limits<float>::epsilon()) {
-			m_editorCameraPosition += 3.0f * Timestep::Count() * glm::normalize(moveDirection);
-		}
-	}
-
-	if (Input::IsKeyDown(Key::F5)) {
-		if (engineState == EngineState::Edit) {
-			engineState = EngineState::Debug;
-			m_physicsSystem.Unpause();
-		} else if (engineState == EngineState::Debug) {
-			engineState = EngineState::Edit;
-			m_physicsSystem.Pause();
-			m_physicsSystem.DisconnectPVD();
-			vkDeviceWaitIdle(VKContext->GetLogicalDevice());
-			m_currentScene->ClearScene();
-			auto scene = std::move(m_currentScene);
-			LoadScene(std::move(scene));
-		}
-	}
-
-	if (Input::IsKeyDown(Key::F7)) {
-		if (m_physicsSystem.IsPaused()) {
-			m_physicsSystem.Unpause();
-		} else {
-			m_physicsSystem.Pause();
-		}
-	}
-
-	RunButton();
-}
-
-void Engine::RunButton() {
-	if (Input::IsKeyDown(Key::F6)) {
-		if (engineState == EngineState::Edit) {
-			engineState = EngineState::Run;
-			m_physicsSystem.Unpause();
-		} else if (engineState == EngineState::Run) {
-			engineState = EngineState::Edit;
-			m_physicsSystem.Pause();
-			m_physicsSystem.DisconnectPVD();
-			vkDeviceWaitIdle(VKContext->GetLogicalDevice());
-			m_currentScene->ClearScene();
-			auto scene = std::move(m_currentScene);
-			LoadScene(std::move(scene));
-		}
-	}
-}
-
-void Engine::UpdateEditorCamera() {
-	m_mainCamera = m_editorCamera;
-
-	m_editorCamera.MoveCamera(m_editorCameraPosition, m_editorCameraRotation);
-	m_editorCamera.SetAspectRatio(m_renderer.GetAspectRatio());
-	m_editorCamera.RecalculateProjection();
-	m_editorCameraForward = {-sin(m_editorCameraRotation.y), 0.0f, -cos(m_editorCameraRotation.y)};
-	m_editorCameraRight   = {-m_editorCameraForward.z, 0.0f, m_editorCameraForward.x};
-	m_editorCameraUp      = {0.0f, 1.0f, 0.0f};
 }
 
 void Engine::UpdatePhysics() {

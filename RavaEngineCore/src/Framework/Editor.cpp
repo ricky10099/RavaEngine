@@ -1,5 +1,11 @@
 #include "ravapch.h"
 
+#include <imgui/imgui.h>
+#include <imgui/imgui_internal.h>
+#include <imgui/backends/imgui_impl_glfw.h>
+#include <imgui/backends/imgui_impl_vulkan.h>
+#include <ImGuizmo/ImGuizmo.h>
+
 #include "Framework/Editor.h"
 #include "Framework/RavaUtils.h"
 #include "Framework/Vulkan/VKUtils.h"
@@ -13,7 +19,16 @@
 
 namespace Rava {
 
-Editor::Editor(VkRenderPass renderPass, u32 imageCount) {
+Editor::Editor(Engine& engine)
+	: m_engine(engine) {
+	const Window& window = m_engine.GetWindow();
+	m_editorCamera.SetPerspectiveProjection(
+		glm::radians(50.f), static_cast<float>(window.Width()) / window.Height(), 0.1f, 100.f
+	);
+	m_editorCamera.SetViewYXZ(m_editorCameraPosition, m_editorCameraRotation);
+}
+
+void Editor::Init(VkRenderPass renderPass, const std::vector<VkImageView>& swapChainImages) {
 	// set up a descriptor pool stored on this instance, see header for more comments on this.
 	VkDescriptorPoolSize pool_sizes[] = {
 		{			   VK_DESCRIPTOR_TYPE_SAMPLER, 1000},
@@ -74,7 +89,7 @@ Editor::Editor(VkRenderPass renderPass, u32 imageCount) {
 
 	// Setup Platform/Renderer backends
 	// Initialize imgui for vulkan
-	ImGui_ImplGlfw_InitForVulkan((GLFWwindow*)Engine::s_Instance->GetGLFWWindow(), true);
+	ImGui_ImplGlfw_InitForVulkan((GLFWwindow*)m_engine.GetGLFWWindow(), true);
 	ImGui_ImplVulkan_InitInfo init_info = {};
 	init_info.Instance                  = VKContext->GetInstance();
 	init_info.PhysicalDevice            = VKContext->GetPhysicalDevice();
@@ -87,11 +102,9 @@ Editor::Editor(VkRenderPass renderPass, u32 imageCount) {
 	init_info.Subpass                   = 0;
 	init_info.Allocator                 = VK_NULL_HANDLE;
 	init_info.MinImageCount             = 2;
-	init_info.ImageCount                = imageCount;
+	init_info.ImageCount                = static_cast<u32>(swapChainImages.size());
 	init_info.CheckVkResultFn           = CheckVKResult;
 	ImGui_ImplVulkan_Init(&init_info);
-
-	m_descriptorSets.resize(imageCount);
 
 	VkSamplerCreateInfo samplerInfo{};
 	samplerInfo.sType                   = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -113,9 +126,14 @@ Editor::Editor(VkRenderPass renderPass, u32 imageCount) {
 
 	result = vkCreateSampler(VKContext->GetLogicalDevice(), &samplerInfo, nullptr, &m_textureSampler);
 	VK_CHECK(result, "failed to create texture sampler!");
+
+	SwapChainRecreated(swapChainImages);
 }
 
 Editor::~Editor() {
+	if (m_descriptorPool == VK_NULL_HANDLE) {
+		return;
+	}
 	ImGui_ImplVulkan_Shutdown();
 	ImGui_ImplGlfw_Shutdown();
 	ImGui::DestroyContext();
@@ -142,16 +160,24 @@ void Editor::Render(VkCommandBuffer commandBuffer) {
 	}
 }
 
-void Editor::Organize(Scene* scene, u32 currentFrame) {
+void Editor::Organize(Scene* scene) {
 	DrawSceneHierarchy(scene);
 	DrawGizmo();
 
 	ImGui::SetNextWindowSize(ImVec2{400.0f, 100.0f}, ImGuiCond_Once);
 	ImGui::Begin("Render Setting");
-	ImGui::ColorEdit3("Clear Color", (float*)&Engine::s_Instance->clearColor);
-	ImGui::DragFloat("Gamma", &Engine::s_Instance->m_gamma, 0.1f, 0.0f, 10.0f);
-	ImGui::DragFloat("Exposure", &Engine::s_Instance->m_exposure, 0.1f, 0.0f, 10.0f);
+	ImGui::ColorEdit3("Clear Color", (float*)&m_engine.clearColor);
+	float gamma = m_engine.GetGamma();
+	if (ImGui::DragFloat("Gamma", &gamma, 0.1f, 0.0f, 10.0f)) {
+		m_engine.SetGamma(gamma);
+	}
+	float exposure = m_engine.GetExposure();
+	if (ImGui::DragFloat("Exposure", &exposure, 0.1f, 0.0f, 10.0f)) {
+		m_engine.SetExposure(exposure);
+	}
 	ImGui::End();
+
+	GizmoInputHandle();
 
 	//ImGui::ShowDemoWindow();
 
@@ -161,9 +187,9 @@ void Editor::Organize(Scene* scene, u32 currentFrame) {
 	// ImGui::End();
 }
 
-void Editor::InputHandle() {
+void Editor::GizmoInputHandle() {
 	// do not react to keys that are meant for the game or for a text field
-	if (Engine::s_Instance->engineState == Engine::EngineState::Run || ImGui::GetIO().WantTextInput) {
+	if (m_state == EditorState::Run || ImGui::GetIO().WantTextInput) {
 		return;
 	}
 
@@ -191,25 +217,151 @@ void Editor::InputHandle() {
 	}
 }
 
-void Editor::RecreateDescriptorSet(VkImageView swapChainImage, u32 currentFrame) {
-	if (m_descriptorSets[currentFrame] != VK_NULL_HANDLE) {
-		ImGui_ImplVulkan_RemoveTexture(m_descriptorSets[currentFrame]);
+void Editor::SwapChainRecreated(const std::vector<VkImageView>& swapChainImages) {
+	for (auto descriptorSet : m_descriptorSets) {
+		ImGui_ImplVulkan_RemoveTexture(descriptorSet);
 	}
-	m_descriptorSets[currentFrame] =
-		ImGui_ImplVulkan_AddTexture(m_textureSampler, swapChainImage, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+
+	m_descriptorSets.clear();
+	for (auto image : swapChainImages) {
+		m_descriptorSets.push_back(
+			ImGui_ImplVulkan_AddTexture(m_textureSampler, image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+		);
+	}
+}
+
+void Editor::SceneLoaded() {
+	m_selectedEntity = nullptr;
+	m_gizmoType      = -1;
+}
+
+void Editor::Update() {
+	if (m_state == EditorState::Run) {
+		RunButton();
+	} else {
+		EditorInputHandle();
+		UpdateEditorCamera();
+	}
+}
+
+void Editor::EditorInputHandle() {
+	static glm::vec3 currentRotation{0.0f};
+	if (Input::IsMouseButtonDown(Mouse::Button1)) {
+		m_mouseRotateStartPos = Input::GetMousePosition();
+		currentRotation       = m_editorCameraRotation;
+	}
+
+	if (Input::IsMouseButtonPress(Mouse::Button1)) {
+		glm::vec3 moveDirection{0.0f};
+		glm::vec3 rotation{0.0f};
+
+		if (Input::IsKeyPress(Key::W)) {
+			moveDirection += m_editorCameraForward;
+		}
+		if (Input::IsKeyPress(Key::S)) {
+			moveDirection -= m_editorCameraForward;
+		}
+		if (Input::IsKeyPress(Key::A)) {
+			moveDirection -= m_editorCameraRight;
+		}
+		if (Input::IsKeyPress(Key::D)) {
+			moveDirection += m_editorCameraRight;
+		}
+		if (Input::IsKeyPress(Key::Q)) {
+			moveDirection += m_editorCameraUp;
+		}
+		if (Input::IsKeyPress(Key::E)) {
+			moveDirection -= m_editorCameraUp;
+		}
+
+		if (Input::IsMouseButtonDown()) {
+			m_mouseTranslateStartPos = Input::GetMousePosition();
+		}
+
+		if (Input::IsMouseButtonPress()) {
+			if (Input::GetMouseY() - m_mouseTranslateStartPos.y > 100.0f) {
+				moveDirection -= m_editorCameraForward;
+			} else if (Input::GetMouseY() - m_mouseTranslateStartPos.y < -100.0f) {
+				moveDirection += m_editorCameraForward;
+			}
+
+			if (Input::GetMouseX() - m_mouseTranslateStartPos.x > 100.0f) {
+				moveDirection += m_editorCameraUp;
+			} else if (Input::GetMouseX() - m_mouseTranslateStartPos.x < -100.0f) {
+				moveDirection -= m_editorCameraUp;
+			}
+		} else {
+			rotation.y = (Input::GetMouseX() - m_mouseRotateStartPos.x) / m_engine.GetWindow().Width();
+			rotation.x = (Input::GetMouseY() - m_mouseRotateStartPos.y) / m_engine.GetWindow().Height();
+		}
+
+		if (glm::dot(rotation, rotation) > std::numeric_limits<float>::epsilon()) {
+			m_editorCameraRotation = currentRotation - 1.0f * rotation;
+		}
+		if (glm::dot(moveDirection, moveDirection) > std::numeric_limits<float>::epsilon()) {
+			m_editorCameraPosition += 3.0f * Timestep::Count() * glm::normalize(moveDirection);
+		}
+	}
+
+	if (Input::IsKeyDown(Key::F5)) {
+		if (m_state == EditorState::Edit) {
+			m_state = EditorState::Debug;
+			m_engine.Play();
+		} else if (m_state == EditorState::Debug) {
+			m_state = EditorState::Edit;
+			m_engine.Stop();
+		}
+	}
+
+	if (Input::IsKeyDown(Key::F7)) {
+		auto& physicsSystem = m_engine.GetPhysicsSystem();
+		if (physicsSystem.IsPaused()) {
+			physicsSystem.Unpause();
+		} else {
+			physicsSystem.Pause();
+		}
+	}
+
+	RunButton();
+}
+
+
+void Editor::RunButton() {
+	if (Input::IsKeyDown(Key::F6)) {
+		if (m_state == EditorState::Edit) {
+			m_state = EditorState::Run;
+			m_engine.Play();
+		} else if (m_state == EditorState::Run) {
+			m_state = EditorState::Edit;
+			m_engine.Stop();
+		}
+	}
+}
+
+
+void Editor::UpdateEditorCamera() {
+	m_engine.SetMainCamera(m_editorCamera);
+
+	m_editorCamera.MoveCamera(m_editorCameraPosition, m_editorCameraRotation);
+	m_editorCamera.SetAspectRatio(m_engine.GetAspectRatio());
+	m_editorCamera.RecalculateProjection();
+	m_editorCameraForward = {-sin(m_editorCameraRotation.y), 0.0f, -cos(m_editorCameraRotation.y)};
+	m_editorCameraRight   = {-m_editorCameraForward.z, 0.0f, m_editorCameraForward.x};
+	m_editorCameraUp      = {0.0f, 1.0f, 0.0f};
 }
 
 void Editor::DrawSceneHierarchy(Scene* scene) {
 	ImGui::Begin("Scene Hierarchy");
 
+	auto& entities = scene->GetAllEntities();
 	for (u32 i = 0; i < scene->GetEntitySize(); ++i) {
 		if (DrawEntityNode(scene, scene->GetEntity(i), i)) {
-			auto item = scene->m_entities[i];
+			auto item = entities[i];
 			if (ImGui::IsItemActive() && !ImGui::IsItemHovered()) {
 				int n_next = i + (ImGui::GetMouseDragDelta(0).y < 0.f ? -1 : 1);
 				if (n_next >= 0 && n_next < scene->GetEntitySize()) {
-					scene->m_entities[i]      = scene->m_entities[n_next];
-					scene->m_entities[n_next] = item;
+					entities[i]      = entities[n_next];
+					entities[n_next] = item;
 					ImGui::ResetMouseDragDelta();
 				}
 			}
@@ -244,16 +396,16 @@ void Editor::DrawSceneHierarchy(Scene* scene) {
 
 void Editor::DrawGizmo() {
 	ImGuizmo::SetOrthographic(false);
-	const auto& projectionMatrix = Engine::s_Instance->m_editorCamera.GetProjection();
-	auto& viewMatrix             = Engine::s_Instance->m_editorCamera.GetView();
+	const auto& projectionMatrix = m_editorCamera.GetProjection();
+	auto& viewMatrix             = m_editorCamera.GetView();
 	ImGuiIO& io                  = ImGui::GetIO();
 	int windowX, windowY;
-	glfwGetWindowPos(Engine::s_Instance->GetGLFWWindow(), &windowX, &windowY);
+	glfwGetWindowPos(m_engine.GetGLFWWindow(), &windowX, &windowY);
 	ImGuizmo::SetRect(windowX, windowY, io.DisplaySize.x, io.DisplaySize.y);
 
 	if (m_selectedEntity && m_gizmoType != -1) {
 		auto& transform =
-			Engine::s_Instance->m_currentScene->GetRegistry().get<Component::Transform>(m_selectedEntity->GetEntityID());
+			m_engine.GetCurrentScene()->GetRegistry().get<Component::Transform>(m_selectedEntity->GetEntityID());
 		glm::mat4 mat4 = transform.GetTransform();
 
 		bool snap       = Input::IsKeyPress(Key::LeftControl);

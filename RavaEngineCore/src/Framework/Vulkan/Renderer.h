@@ -9,7 +9,7 @@
 #include "Framework/Vulkan/RenderSystem/EntityAnimationRenderSystem.h"
 #include "Framework/Vulkan/Buffer.h"
 #include "Framework/Camera.h"
-#include "Framework/Editor.h"
+#include "Framework/EngineLayer.h"
 #include "Framework/Scene.h"
 
 
@@ -25,14 +25,13 @@ class Renderer {
 	NO_COPY(Renderer)
 
 	void Init();
+	void AttachLayer(Rava::EngineLayer* layer);
 	void BeginFrame();
 	void EndFrame();
 	void Begin3DRenderPass();
 	void BeginGUIRenderPass();
 	void EndRenderPass() const;
 
-	void ResetEditor();
-	void UpdateEditor(Rava::Scene* scene);
 	void UpdateAnimations(entt::registry& registry);
 
 	void RenderpassEntities(entt::registry& registry, Rava::Camera& camera);
@@ -73,7 +72,7 @@ class Renderer {
 	std::vector<VkDescriptorSet> m_globalDescriptorSets{MAX_FRAMES_SYNC};
 	std::vector<std::unique_ptr<Buffer>> m_uniformBuffers{MAX_FRAMES_SYNC};
 
-	Unique<Rava::Editor> m_editor = nullptr;
+	Rava::EngineLayer* m_layer = nullptr;
 
 	private:
 	void CreateCommandBuffers();
@@ -81,5 +80,6 @@ class Renderer {
 	void RecreateSwapChain();
 	void RecreateRenderpass();
 	void Recreate();
+	std::vector<VkImageView> GetSwapChainImages() const;
 };
 }  // namespace Vulkan

@@ -1,27 +1,26 @@
 #pragma once
 
+#include "Framework/EngineLayer.h"
 #include "Framework/Scene.h"
-#include "Framework/Vulkan/SwapChain.h"
+#include "Framework/Camera.h"
 
 namespace Rava {
-class Editor {
+class Engine;
+class Editor : public EngineLayer {
    public:
-	Editor(VkRenderPass renderPass, u32 imageCount);
+	Editor(Engine& engine);
 	~Editor();
 
 	NO_COPY(Editor)
 
-	void NewFrame();
-	void Render(VkCommandBuffer commandBuffer);
-	void Organize(Scene* scene, u32 currentFrame);
-	void InputHandle();
+	void Init(VkRenderPass renderPass, const std::vector<VkImageView>& swapChainImages) override;
+	void SwapChainRecreated(const std::vector<VkImageView>& swapChainImages) override;
+	void SceneLoaded() override;
 
-	void RecreateDescriptorSet(VkImageView swapChainImage, u32 imageCount);
-	
-	void Reset() {
-		m_selectedEntity = nullptr;
-		m_gizmoType      = -1;
-	}
+	void Update() override;
+	void NewFrame() override;
+	void Organize(Scene* scene) override;
+	void Render(VkCommandBuffer commandBuffer) override;
 
 	void SetSelectedEntity(Shared<Entity> entity) { m_selectedEntity = entity; }
 
@@ -31,7 +30,16 @@ class Editor {
 	static void DrawComponent(const std::string& name, Shared<Entity> entity, UIFunction uiFunction, bool removable = true);
 
    private:
-	VkDescriptorPool m_descriptorPool;
+	enum class EditorState {
+		Edit,
+		Debug,  // play with the editor camera
+		Run,
+	};
+
+	Engine& m_engine;
+	EditorState m_state = EditorState::Edit;
+
+	VkDescriptorPool m_descriptorPool = VK_NULL_HANDLE;
 	std::vector<VkDescriptorSet> m_descriptorSets;
 	VkSampler m_textureSampler = VK_NULL_HANDLE;
 
@@ -42,9 +50,20 @@ class Editor {
 	Shared<Entity> m_selectedEntity = nullptr;
 	int m_gizmoType                 = -1;
 
-
+	Camera m_editorCamera;
+	glm::vec3 m_editorCameraPosition   = {0.0f, 2.0f, 2.0f};
+	glm::vec3 m_editorCameraRotation   = {0.0f, 0.0f, 0.0f};
+	glm::vec3 m_editorCameraForward    = {0.0f, 0.0f, -1.0f};
+	glm::vec3 m_editorCameraRight      = {-m_editorCameraForward.z, 0.0f, m_editorCameraForward.x};
+	glm::vec3 m_editorCameraUp         = {0.0f, 1.0f, 0.0f};
+	glm::vec2 m_mouseRotateStartPos    = {0.0f, 0.0f};
+	glm::vec2 m_mouseTranslateStartPos = {0.0f, 0.0f};
 
    private:
+	void EditorInputHandle();
+	void RunButton();
+	void UpdateEditorCamera();
+	void GizmoInputHandle();
 	void DrawSceneHierarchy(Scene* scene);
 	void DrawGizmo();
 	bool DrawEntityNode(Scene* scene, const Shared<Entity>& entity, u32 index);
@@ -56,4 +75,4 @@ class Editor {
 	void SetEditorStlye();
 	void SetEditorThemeColors();
 };
-}  // namespace Rava6
+}  // namespace Rava

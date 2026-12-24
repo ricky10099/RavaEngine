@@ -6,8 +6,6 @@ namespace Rava {
 class AnimationClip;
 struct Skeleton;
 class Animations {
-	friend class Editor;
-
    public:
 	// used for range-based loops to traverse the array elements in m_AnimationsVector
 	struct Iterator {

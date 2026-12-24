@@ -136,12 +136,19 @@ void Renderer::Init() {
 		std::make_unique<EntityAnimationRenderSystem>(m_renderPass->Get3DRenderPass(), descriptorSetLayoutsAnimation);
 	m_pointLightRenderSystem =
 		std::make_unique<PointLightRenderSystem>(m_renderPass->Get3DRenderPass(), m_globalDescriptorSetLayout);
+}
 
-	// m_Imgui = Imgui::Create(m_RenderPass->GetGUIRenderPass(), static_cast<u32>(m_SwapChain->ImageCount()));
-	m_editor = std::make_unique<Rava::Editor>(m_renderPass->GetGUIRenderPass(), static_cast<u32>(m_swapChain->ImageCount()));
-	for (u32 i = 0; i < m_swapChain->ImageCount(); ++i) {
-		m_editor->RecreateDescriptorSet(m_swapChain->GetImageView(i), i);
+void Renderer::AttachLayer(Rava::EngineLayer* layer) {
+	m_layer = layer;
+	m_layer->Init(m_renderPass->GetGUIRenderPass(), GetSwapChainImages());
+}
+
+std::vector<VkImageView> Renderer::GetSwapChainImages() const {
+	std::vector<VkImageView> images(m_swapChain->ImageCount());
+	for (u32 i = 0; i < images.size(); ++i) {
+		images[i] = m_swapChain->GetImageView(i);
 	}
+	return images;
 }
 
 void Renderer::RecreateSwapChain() {
@@ -165,10 +172,8 @@ void Renderer::RecreateSwapChain() {
 		}
 	}
 
-	if (m_editor) {
-		for (u32 i = 0; i < m_swapChain->ImageCount(); ++i) {
-			m_editor->RecreateDescriptorSet(m_swapChain->GetImageView(i), i);
-		}
+	if (m_layer) {
+		m_layer->SwapChainRecreated(GetSwapChainImages());
 	}
 }
 
@@ -239,7 +244,9 @@ void Renderer::BeginFrame() {
 		};
 	}
 
-	m_editor->NewFrame();
+	if (m_layer) {
+		m_layer->NewFrame();
+	}
 }
 
 void Renderer::UpdateAnimations(entt::registry& registry) {
@@ -296,7 +303,11 @@ void Renderer::RenderpassGUI() {
 		//	m_currentImageIndex,
 		//	m_currentCommandBuffer
 		//);
-		BeginGUIRenderPass();
+		if (m_layer) {
+			BeginGUIRenderPass();
+			m_layer->Render(m_currentCommandBuffer);
+			EndRenderPass();  // end GUI render pass
+		}
 	}
 }
 
@@ -404,15 +415,6 @@ void Renderer::EndRenderPass(/*VkCommandBuffer commandBuffer*/) const {
 	vkCmdEndRenderPass(m_currentCommandBuffer);
 }
 
-void Renderer::ResetEditor() {
-	m_editor->Reset();
-}
-
-void Renderer::UpdateEditor(Rava::Scene* scene) {
-	m_editor->Organize(scene, m_currentImageIndex);
-	m_editor->InputHandle();
-}
-
 void Renderer::RenderEntities(Rava::Scene* scene) {
 	if (m_currentCommandBuffer) {
 		// UpdateTransformCache(scene, SceneGraph::ROOT_NODE, glm::mat4(1.0f), false);
@@ -441,8 +443,6 @@ void Renderer::EndScene() {
 		//	m_currentImageIndex,
 		//	m_currentCommandBuffer
 		//);
-		m_editor->Render(m_currentCommandBuffer);
-		EndRenderPass(/*m_currentCommandBuffer*/);  // end GUI render pass
 		/*m_swapChain->TransitionSwapChainImageLayout(
 			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, m_currentImageIndex, m_currentCommandBuffer
 		);*/
