@@ -101,7 +101,7 @@ class AnimationClip {
 	u32 GetTotalFrameTime() const { return m_totalFrameCount; }
 
    private:
-	std::string_view m_name;
+	std::string m_name;
 
 	bool m_repeat = false;
 

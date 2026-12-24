@@ -45,12 +45,14 @@ void Animations::Push(const Shared<AnimationClip>& animation) {
 }
 
 void Animations::Start(std::string_view animation) {
-	AnimationClip* currentAnimation = m_animations[animation].get();
-
-	if (m_currentAnimation) {
-		m_currentAnimation = currentAnimation;
-		m_currentAnimation->Start();
+	auto it = m_animations.find(animation);
+	if (it == m_animations.end()) {
+		ENGINE_ERROR("Animations::Start: animation '{0}' not found!", animation);
+		return;
 	}
+
+	m_currentAnimation = it->second.get();
+	m_currentAnimation->Start();
 }
 
 void Animations::Start(size_t index) {
