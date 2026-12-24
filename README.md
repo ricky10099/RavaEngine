@@ -55,4 +55,3 @@ If you want to compile shader manually, run the `CompileShader.bat` in `RavaEngi
 * [stb_image.h](https://github.com/nothings/stb): Load image | 画像の読み込み
 * [ufbx](https://github.com/ufbx/ufbx) Load model | モデルの読み込み
 * [PhysX](https://github.com/NVIDIA-Omniverse/PhysX) Physics engine | 物理演算エンジン
-* [CRI ADX LE](https://game.criware.jp/) Audio data storage and playback | 音声データの格納と再生

@@ -5,7 +5,6 @@
 #include "Framework/Resources/Materials.h"
 
 namespace Rava {
-// class AssimpLoader;
 class ufbxLoader;
 struct Skeleton;
 struct Vertex {
@@ -54,7 +53,6 @@ class MeshModel {
 	};
 
    public:
-	// MeshModel(const AssimpLoader& loader);
 	MeshModel(const ufbxLoader& loader);
 	~MeshModel();
 
