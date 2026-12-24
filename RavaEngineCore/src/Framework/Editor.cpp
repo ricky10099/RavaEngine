@@ -162,6 +162,11 @@ void Editor::Organize(Scene* scene, u32 currentFrame) {
 }
 
 void Editor::InputHandle() {
+	// do not react to keys that are meant for the game or for a text field
+	if (Engine::s_Instance->engineState == Engine::EngineState::Run || ImGui::GetIO().WantTextInput) {
+		return;
+	}
+
 	if (!Input::IsMouseButtonPress(Mouse::ButtonRight)) {
 		if (Input::IsKeyDown(Key::Q)) {
 			if (!ImGuizmo::IsUsing()) {
