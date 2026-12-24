@@ -13,9 +13,9 @@ Vulkanを独学していて、ゲームエンジンを作ってみます。
 "Rava"という名前はLavaとRickyの頭文字を組み合わせです。
 
 ## Before Start
-Please install vulkan SDK from [Official webpage](https://vulkan.lunarg.com/sdk/home#windows), the version this project using is 1.3.290.
+Please install vulkan SDK from [Official webpage](https://vulkan.lunarg.com/sdk/home#windows), the version this project using is 1.4.370.
 
-先に[公式サイト](https://vulkan.lunarg.com/sdk/home#windows)からvulkan SDKをインストールしてください。このプロジェクト使っているバージョンは1.3.290です。
+先に[公式サイト](https://vulkan.lunarg.com/sdk/home#windows)からvulkan SDKをインストールしてください。このプロジェクト使っているバージョンは1.4.370です。
 
 ## Start
 <ins>**1. Download the repository:**</ins>
@@ -38,14 +38,26 @@ Run `CreateProject.bat` to create project.
 
 `CreateProject.bat`を実行してプロジェクトを作成する。
 
+Open `RavaEngine.sln`. It has three projects: 
+
+`RavaEngine.sln`を開く。プロジェクトは三つある：
+
+* `Engine`: The engine, used by the other two | エンジン本体、他の二つが使う
+* `Editor`: Run the scenes with the editor | エディタ付きでシーンを実行する
+* `Game`: Run the game without the editor | エディタなしでゲームを実行する
+
+The scenes are in `Game/src/Scenes`. The first scene is chosen in `StartScene.cpp`.
+
+シーンは`Game/src/Scenes`にある。最初のシーンは`StartScene.cpp`で決める。
+
 ## Compiling Shader
-The `CompileShader` in root folder is for Visual Studio post build event.
+The Vulkan SDK is required. The shaders in `Engine/Shaders` are compiled when building in Visual Studio.
 
-If you want to compile shader manually, run the `CompileShader.bat` in `RavaEngineCore` folder.
+If you want to compile all shaders manually, run `CompileShaders.bat`.
 
-ルートフォルダの `CompileShader` は Visual Studio のポストビルドイベント用です。
+Vulkan SDKが必要です。`Engine/Shaders`のシェーダは Visual Studio でビルドする時にコンパイルされる。
 
-シェーダを手動でコンパイルする場合は、`RavaEngineCore`フォルダ内の`CompileShader.bat`を実行する。
+すべてのシェーダを手動でコンパイルする場合は、`CompileShaders.bat`を実行する。
 
 ## External libraries used:
 * [Vulkan](https://vulkan.lunarg.com/): Graphic API for rendering | レンダリング用グラフィックAPI
