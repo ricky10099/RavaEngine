@@ -13,7 +13,7 @@ class Scene {
    public:
 	Scene() = delete;
 	Scene(std::string_view name) {}
-	~Scene() = default;
+	virtual ~Scene() = default;
 
 	virtual void Init(){};
 	virtual void Update(){};
