@@ -47,7 +47,7 @@ class Engine {
 	Log m_logger;
 	std::string m_title = "Rava Engine";
 	Window m_ravaWindow{m_title};
-	static std::unique_ptr<Vulkan::Context> m_context;
+	Unique<Vulkan::Context> m_context;  // destroyed after everything below that uses it
 	Vulkan::Renderer m_renderer{&m_ravaWindow};
 	PhysicsSystem m_physicsSystem;
 	Unique<Scene> m_currentScene = nullptr;

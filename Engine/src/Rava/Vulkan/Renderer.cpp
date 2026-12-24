@@ -24,6 +24,13 @@ Renderer::Renderer(Rava::Window* window)
 
 Renderer::~Renderer() {
 	FreeCommandBuffers();
+
+	// release the globals while the context still exists
+	g_TextureAtlas.reset();
+	g_TextureFontAtlas.reset();
+	g_DefaultTexture.reset();
+	g_DummyBuffer.reset();
+	s_descriptorPool.reset();
 }
 
 void Renderer::Init() {

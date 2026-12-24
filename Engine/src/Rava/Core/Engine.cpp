@@ -8,7 +8,6 @@
 
 namespace Rava {
 Engine* Engine::s_Instance = nullptr;
-std::unique_ptr<Vulkan::Context> Engine::m_context;
 
 Engine::Engine() {
 	if (s_Instance == nullptr) {
