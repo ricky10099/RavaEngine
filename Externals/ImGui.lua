@@ -2,7 +2,7 @@ project "ImGui"
     kind "StaticLib"
     language "C++"
     cppdialect "C++20"
-    staticruntime "On"
+    staticruntime "off"
     location "ImGui"
 
     targetdir("%{prj.name}/bin/" ..outputdir.. "/%{prj.name}")
