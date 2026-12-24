@@ -54,7 +54,7 @@ class DescriptorPool {
 
 	bool AllocateDescriptor(const VkDescriptorSetLayout descriptorSetLayout, VkDescriptorSet& descriptor) const;
 
-	void FreeDescriptors(std::vector<VkDescriptorSet>& descriptors) const;
+	void FreeDescriptors(const std::vector<VkDescriptorSet>& descriptors) const;
 
 	VkDescriptorPool GetDescriptorPool() const { return m_descriptorPool; }
 

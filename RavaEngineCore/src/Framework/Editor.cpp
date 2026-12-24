@@ -187,6 +187,9 @@ void Editor::InputHandle() {
 }
 
 void Editor::RecreateDescriptorSet(VkImageView swapChainImage, u32 currentFrame) {
+	if (m_descriptorSets[currentFrame] != VK_NULL_HANDLE) {
+		ImGui_ImplVulkan_RemoveTexture(m_descriptorSets[currentFrame]);
+	}
 	m_descriptorSets[currentFrame] =
 		ImGui_ImplVulkan_AddTexture(m_textureSampler, swapChainImage, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 }

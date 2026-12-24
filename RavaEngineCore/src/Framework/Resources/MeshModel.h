@@ -32,7 +32,7 @@ struct Mesh {
 	u32 instanceCount;
 	Material material;
 	Shared<Vulkan::Buffer> skeletonBuffer;
-	VkDescriptorSet skeletonDescriptorSet;
+	VkDescriptorSet skeletonDescriptorSet = VK_NULL_HANDLE;
 };
 
 

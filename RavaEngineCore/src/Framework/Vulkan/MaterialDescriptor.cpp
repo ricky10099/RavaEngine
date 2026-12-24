@@ -67,7 +67,7 @@ MaterialDescriptor::MaterialDescriptor(Rava::Material& material, Rava::Material:
 	}
 }
 
-MaterialDescriptor::MaterialDescriptor(MaterialDescriptor const& other) {
-	m_descriptorSet = other.m_descriptorSet;
+MaterialDescriptor::~MaterialDescriptor() {
+	Renderer::s_descriptorPool->FreeDescriptors({m_descriptorSet});
 }
 }  // namespace Vulkan

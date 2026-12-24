@@ -4,6 +4,7 @@
 #include "Framework/Resources/ufbxLoader.h"
 #include "Framework/Resources/Skeleton.h"
 #include "Framework/Vulkan/MaterialDescriptor.h"
+#include "Framework/Vulkan/Renderer.h"
 
 namespace Rava {
 std::vector<VkVertexInputBindingDescription> Vertex::GetBindingDescriptions() {
@@ -49,6 +50,14 @@ MeshModel::MeshModel(const ufbxLoader& loader) {
 
 MeshModel::~MeshModel() {
 	vkDeviceWaitIdle(VKContext->GetLogicalDevice());
+
+	std::vector<VkDescriptorSet> skeletonDescriptorSets;
+	for (auto& mesh : m_meshes) {
+		if (mesh.skeletonDescriptorSet != VK_NULL_HANDLE) {
+			skeletonDescriptorSets.push_back(mesh.skeletonDescriptorSet);
+		}
+	}
+	Vulkan::Renderer::s_descriptorPool->FreeDescriptors(skeletonDescriptorSets);
 }
 
 void MeshModel::CopyMeshes(const std::vector<Mesh>& meshes) {

@@ -6,13 +6,14 @@ namespace Vulkan {
 class MaterialDescriptor {
    public:
 	MaterialDescriptor(Rava::Material& material, Rava::Material::MaterialTextures& textures);
-	MaterialDescriptor(MaterialDescriptor const& other);
-	virtual ~MaterialDescriptor() = default;
+	virtual ~MaterialDescriptor();
+
+	NO_COPY(MaterialDescriptor)
 
    public:
 	const VkDescriptorSet& GetDescriptorSet() const { return m_descriptorSet; }
 
    private:
-	VkDescriptorSet m_descriptorSet;
+	VkDescriptorSet m_descriptorSet = VK_NULL_HANDLE;
 };
 }  // namespace Vulkan

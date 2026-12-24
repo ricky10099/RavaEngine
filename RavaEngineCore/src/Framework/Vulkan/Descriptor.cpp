@@ -92,13 +92,15 @@ bool DescriptorPool::AllocateDescriptor(const VkDescriptorSetLayout descriptorSe
 	// Might want to create a "DescriptorPoolManager" class that handles this case, and builds
 	// a new pool whenever an old pool fills up. But this is beyond our current scope
 	VkResult result = vkAllocateDescriptorSets(VKContext->GetLogicalDevice(), &allocInfo, &descriptor);
-	if (result != VK_SUCCESS) {
-		return false;
-	}
+	VK_CHECK(result, "Failed to allocate Descriptor Set!");
 	return true;
 }
 
-void DescriptorPool::FreeDescriptors(std::vector<VkDescriptorSet>& descriptors) const {
+void DescriptorPool::FreeDescriptors(const std::vector<VkDescriptorSet>& descriptors) const {
+	if (descriptors.empty()) {
+		return;
+	}
+
 	vkFreeDescriptorSets(
 		VKContext->GetLogicalDevice(), m_descriptorPool, static_cast<u32>(descriptors.size()), descriptors.data()
 	);
