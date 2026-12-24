@@ -85,7 +85,7 @@ void PointLightRenderSystem::Update(FrameInfo& frameInfo, GlobalUbo& ubo, entt::
 			ENGINE_ASSERT(lightIndex < MAX_LIGHTS);
 
 			// copy light to ubo
-			ubo.directionalLight.direction = glm::vec4(transform.rotation, 0.0f);
+			ubo.directionalLight.direction = glm::vec4(transform.GetQuaternion() * directionalLight.direction, 0.0f);
 			ubo.directionalLight.color     = glm::vec4(directionalLight.color, directionalLight.lightIntensity);
 
 			lightIndex++;

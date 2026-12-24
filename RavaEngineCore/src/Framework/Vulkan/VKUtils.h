@@ -40,8 +40,8 @@ struct PointLight {
 };
 
 struct DirectionalLight {
-	glm::vec4 direction{};  // ignore w
-	glm::vec4 color{};      // w is intensity
+	glm::vec4 direction{0.0f, -1.0f, 0.0f, 0.0f};  // ignore w, must not be zero because the shader normalizes it
+	glm::vec4 color{};                             // w is intensity
 };
 
 struct GlobalUbo {
