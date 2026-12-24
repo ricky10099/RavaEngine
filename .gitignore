@@ -3,6 +3,7 @@
 bin/
 bin-int/
 Assets/Models/Dragon/
+Assets/Shaders/
 
 #files
 *.user
