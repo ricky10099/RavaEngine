@@ -219,6 +219,7 @@ void Engine::UpdateEditorCamera() {
 	m_mainCamera = m_editorCamera;
 
 	m_editorCamera.MoveCamera(m_editorCameraPosition, m_editorCameraRotation);
+	m_editorCamera.SetAspectRatio(m_renderer.GetAspectRatio());
 	m_editorCamera.RecalculateProjection();
 	m_editorCameraForward = {-sin(m_editorCameraRotation.y), 0.0f, -cos(m_editorCameraRotation.y)};
 	m_editorCameraRight   = {-m_editorCameraForward.z, 0.0f, m_editorCameraForward.x};
@@ -248,16 +249,21 @@ void Engine::UpdateSceneCamera() {
 	bool hasMainCamera = false;
 
 	for (auto [entity, cam, transform] : m_currentScene->GetRegistry().view<Component::Camera, Component::Transform>().each()) {
+		cam.view.MoveCamera(transform.position + cam.offset.position, transform.rotation + cam.offset.rotation);
+		if (!cam.fixedAspect) {
+			cam.view.SetAspectRatio(m_renderer.GetAspectRatio());
+		}
+		cam.view.RecalculateProjection();
 		if (cam.mainCamera) {
-			m_mainCamera = cam.view;
+			m_mainCamera  = cam.view;
 			hasMainCamera = true;
 		}
-		cam.view.MoveCamera(transform.position + cam.offset.position, transform.rotation + cam.offset.rotation);
-		cam.view.RecalculateProjection();
 	}
 
 	if (!hasMainCamera) {
 		m_mainCamera = {};
+		m_mainCamera.SetAspectRatio(m_renderer.GetAspectRatio());
+		m_mainCamera.RecalculateProjection();
 	}
 }
 

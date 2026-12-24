@@ -23,6 +23,7 @@ class Camera {
 	void SetViewTarget(glm::vec3 position, glm::vec3 target, glm::vec3 up = glm::vec3{0.f, 1.f, 0.f});
 	void SetViewYXZ(glm::vec3 position, glm::vec3 rotation);
 	void SetTargetViewYXZ(glm::vec3 targetPosition, glm::vec3 targetRotation);
+	void SetAspectRatio(float aspect) { m_aspect = aspect; }
 	void SetPerspectiveVerticalFOV(float fov) { m_perspectiveFOV = fov; }
 	void SetPerspectiveNearClip(float zNear) { m_perspectiveNear = zNear; }
 	void SetPerspectiveFarClip(float zFar) { m_perspectiveFar = zFar; }
