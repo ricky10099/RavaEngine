@@ -6,7 +6,9 @@ namespace Rava::Component {
 RigidBody::RigidBody(
 	Entity& entity, PhysicsSystem::ColliderType colliderType, bool isTrigger, bool isDynamic, physx::PxMaterial* pxMaterial
 ) {
-	if (!material) {
+	if (pxMaterial) {
+		material = pxMaterial;
+	} else {
 		material           = Engine::s_Instance->GetPhysicsSystem().GetDefaultPxMaterial();
 		useDefaultMaterial = true;
 	}
