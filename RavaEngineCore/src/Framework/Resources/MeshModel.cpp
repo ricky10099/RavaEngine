@@ -150,7 +150,7 @@ void MeshModel::Draw(const FrameInfo& frameInfo, const VkPipelineLayout& pipelin
 
 void MeshModel::DrawMesh(const VkCommandBuffer& commandBuffer, const Mesh& mesh) const {
 	if (m_hasIndexBuffer) {
-		vkCmdDrawIndexed(commandBuffer, mesh.indexCount, 1, mesh.firstIndex, mesh.firstVertex, 0);
+		vkCmdDrawIndexed(commandBuffer, mesh.indexCount, 1, mesh.firstIndex, 0, 0);
 	} else {
 		vkCmdDraw(commandBuffer, mesh.vertexCount, 1, mesh.firstVertex, 0);
 	}

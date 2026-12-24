@@ -14,7 +14,7 @@ bool ufbxLoader::LoadAnimations() {
 	loadOptions.load_external_files           = true;
 	loadOptions.ignore_missing_external_files = true;
 	loadOptions.generate_missing_normals      = true;
-	loadOptions.target_axes                   = ufbx_axes_left_handed_y_up;
+	loadOptions.target_axes                   = ufbx_axes_right_handed_y_up;
 	loadOptions.target_unit_meters            = 1.0f;
 
 	// load raw data of the file (can be fbx or obj)

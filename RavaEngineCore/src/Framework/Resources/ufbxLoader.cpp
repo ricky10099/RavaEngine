@@ -23,8 +23,8 @@ bool ufbxLoader::LoadModel(const u32 instanceCount) {
 	loadOptions.load_external_files           = true;
 	loadOptions.ignore_missing_external_files = true;
 	loadOptions.generate_missing_normals      = true;
-	loadOptions.target_axes                   = ufbx_axes_left_handed_y_up;
-	loadOptions.target_unit_meters = 1.0f;
+	loadOptions.target_axes                   = ufbx_axes_right_handed_y_up;
+	loadOptions.target_unit_meters            = 1.0f;
 
 	// load raw data of the file (can be fbx or obj)
 	ufbx_error ufbxError;
@@ -49,6 +49,10 @@ bool ufbxLoader::LoadModel(const u32 instanceCount) {
 	m_instanceCount = instanceCount;
 	for (m_instanceIndex = 0; m_instanceIndex < m_instanceCount; ++m_instanceIndex) {
 		LoadNode(m_modelScene->root_node);
+	}
+	if (m_fbxNoTangents)  // at least one mesh did not have tangents
+	{
+		CalculateTangents();
 	}
 
 	ufbx_free_scene(m_modelScene);
@@ -229,20 +233,15 @@ void ufbxLoader::LoadNode(const ufbx_node* fbxNode) {
 	if (fbxMesh) {
 		u32 meshCount = static_cast<u32>(fbxMesh->material_parts.count);
 		if (meshCount > 0) {
-			vertices.clear();
-			indices.clear();
-			meshes.clear();
-
-			meshes.resize(meshCount);
-			for (u32 meshIndex = 0; meshIndex < meshCount; ++meshIndex) {
-				LoadMesh(fbxNode, meshIndex);
-				std::string materialName = fbxNode->mesh->materials.data[meshIndex]->name.data;
+			// a model can have several mesh nodes, so append to the meshes that are already loaded
+			size_t numMeshesBefore = meshes.size();
+			meshes.resize(numMeshesBefore + meshCount);
+			for (u32 partIndex = 0; partIndex < meshCount; ++partIndex) {
+				Mesh& mesh = meshes[numMeshesBefore + partIndex];
+				LoadMesh(fbxNode, partIndex, mesh);
+				std::string materialName = fbxNode->mesh->materials.data[partIndex]->name.data;
 				u32 materialIndex        = m_materialNameToIndex[materialName];
-				AssignMaterial(meshes[meshIndex], materialIndex);
-			}
-			if (m_fbxNoTangents)  // at least one mesh did not have tangents
-			{
-				CalculateTangents();
+				AssignMaterial(mesh, materialIndex);
 			}
 		}
 	}
@@ -252,9 +251,9 @@ void ufbxLoader::LoadNode(const ufbx_node* fbxNode) {
 	}
 }
 
-void ufbxLoader::LoadMesh(const ufbx_node* fbxNode, const u32 meshIndex) {
+void ufbxLoader::LoadMesh(const ufbx_node* fbxNode, const u32 partIndex, Mesh& mesh) {
 	ufbx_mesh* fbxMesh                = fbxNode->mesh;
-	const ufbx_mesh_part& fbxMeshPart = fbxNode->mesh->material_parts[meshIndex];
+	const ufbx_mesh_part& fbxMeshPart = fbxNode->mesh->material_parts[partIndex];
 	size_t faceCount                  = fbxMeshPart.num_faces;
 
 	if (!fbxMeshPart.num_triangles) {
@@ -265,13 +264,12 @@ void ufbxLoader::LoadMesh(const ufbx_node* fbxNode, const u32 meshIndex) {
 	size_t numVerticesBefore = vertices.size();
 	size_t numIndicesBefore  = indices.size();
 
-	Mesh& mesh         = meshes[meshIndex];
 	mesh.firstVertex   = static_cast<u32>(numVerticesBefore);
 	mesh.firstIndex    = static_cast<u32>(numIndicesBefore);
 	mesh.indexCount    = 0;
 	mesh.instanceCount = m_instanceCount;
 
-	ufbx_material_map& baseColorMap = fbxNode->materials[meshIndex]->pbr.base_color;
+	ufbx_material_map& baseColorMap = fbxNode->materials[partIndex]->pbr.base_color;
 	glm::vec4 diffuseColor =
 		baseColorMap.has_value ? glm::vec4(
 			baseColorMap.value_vec4.x, baseColorMap.value_vec4.y, baseColorMap.value_vec4.z, baseColorMap.value_vec4.w
@@ -287,6 +285,10 @@ void ufbxLoader::LoadMesh(const ufbx_node* fbxNode, const u32 meshIndex) {
 		fbxSkin = fbxMesh->skin_deformers.data[0];
 	}
 
+	// place the mesh where its node is in the model
+	const ufbx_matrix& positionMatrix = fbxNode->geometry_to_world;
+	const ufbx_matrix normalMatrix    = ufbx_matrix_for_normals(&positionMatrix);
+
 	m_fbxNoTangents = m_fbxNoTangents || (!hasTangents);
 	for (size_t fbxFaceIndex = 0; fbxFaceIndex < faceCount; ++fbxFaceIndex) {
 		ufbx_face& fbxFace        = fbxMesh->faces[fbxMeshPart.face_indices.data[fbxFaceIndex]];
@@ -300,20 +302,19 @@ void ufbxLoader::LoadMesh(const ufbx_node* fbxNode, const u32 meshIndex) {
 
 			Vertex vertex{};
 
-			u32 fbxVertexIndex     = fbxMesh->vertex_indices[vertexPerFaceIndex];
-			ufbx_vec3& positionFbx = fbxMesh->vertices[fbxVertexIndex];
-			vertex.position        = glm::vec3(positionFbx.x, positionFbx.y, positionFbx.z);
+			u32 fbxVertexIndex = fbxMesh->vertex_indices[vertexPerFaceIndex];
+			vertex.position    = ufbxToglm(ufbx_transform_position(&positionMatrix, fbxMesh->vertices[fbxVertexIndex]));
 
 			u32 fbxNormalIndex = fbxMesh->vertex_normal.indices[vertexPerFaceIndex];
 			ENGINE_ASSERT(fbxNormalIndex < fbxMesh->vertex_normal.values.count, "LoadMesh: memory violation normals");
 			ufbx_vec3& normalFbx = fbxMesh->vertex_normal.values.data[fbxNormalIndex];
-			vertex.normal        = glm::vec3(normalFbx.x, normalFbx.y, normalFbx.z);
+			vertex.normal        = ufbxToglm(ufbx_vec3_normalize(ufbx_transform_direction(&normalMatrix, normalFbx)));
 
 			if (hasTangents) {
 				u32 fbxTangentIndex = fbxMesh->vertex_tangent.indices[vertexPerFaceIndex];
 				ENGINE_ASSERT(fbxTangentIndex < fbxMesh->vertex_tangent.values.count, "LoadMesh: memory violation tangents");
 				ufbx_vec3& tangentFbx = fbxMesh->vertex_tangent.values.data[fbxTangentIndex];
-				vertex.tangent        = glm::vec3(tangentFbx.x, tangentFbx.y, tangentFbx.z);
+				vertex.tangent        = ufbxToglm(ufbx_vec3_normalize(ufbx_transform_direction(&positionMatrix, tangentFbx)));
 			}
 
 			if (hasUVs) {
@@ -402,6 +403,11 @@ void ufbxLoader::LoadMesh(const ufbx_node* fbxNode, const u32 meshIndex) {
 			errorBuffer,
 			fbxNode->name.data
 		);
+	}
+
+	// the generated indices start from 0, make them refer to the vertices of the whole model
+	for (size_t i = numIndicesBefore; i < indices.size(); ++i) {
+		indices[i] += static_cast<u32>(numVerticesBefore);
 	}
 
 	vertices.resize(numVerticesBefore + vertexCount);

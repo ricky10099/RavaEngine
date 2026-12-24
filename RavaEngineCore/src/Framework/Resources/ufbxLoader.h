@@ -46,7 +46,7 @@ class ufbxLoader {
 	void LoadMaterial(const ufbx_material* fbxMaterial, ufbx_material_pbr_map materialProperty, int materialIndex);
 	std::shared_ptr<Texture> LoadTexture(ufbx_material_map const& materialMap, bool useSRGB);
 	void LoadNode(const ufbx_node* fbxNode);
-	void LoadMesh(const ufbx_node* fbxNode, const u32 meshIndex);
+	void LoadMesh(const ufbx_node* fbxNode, const u32 partIndex, Mesh& mesh);
 	void AssignMaterial(Mesh& submesh, int const materialIndex);
 
 	void CalculateTangentsFromIndexBuffer(const std::vector<u32>& indices);
