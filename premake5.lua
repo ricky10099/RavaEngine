@@ -1,6 +1,7 @@
 workspace "RavaEngine"
 	architecture "x64"
 	startproject "RavaEngineCore"
+	toolset "v145"
 
 	configurations{
 		"Debug",
