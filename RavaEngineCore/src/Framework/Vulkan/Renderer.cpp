@@ -207,9 +207,9 @@ void Renderer::BeginFrame() {
 	ENGINE_ASSERT(!m_frameInProgress, "Can't Call BeginFrame while already in progress!");
 
 	auto result = m_swapChain->AcquireNextImage(&m_currentImageIndex);
-	if (result == VK_ERROR_OUT_OF_DATE_KHR) {
+	while (result == VK_ERROR_OUT_OF_DATE_KHR) {
 		Recreate();
-		// return nullptr;
+		result = m_swapChain->AcquireNextImage(&m_currentImageIndex);
 	}
 
 	if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
