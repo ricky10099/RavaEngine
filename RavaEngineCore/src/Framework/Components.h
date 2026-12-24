@@ -111,12 +111,12 @@ struct PointLight {
 
 struct DirectionalLight {
 	glm::vec3 color      = {1.0f, 1.0f, 1.0f};
-	float lightIntensity = 1.0f;
+	float lightIntensity = 3.0f;
 	glm::vec3 direction  = {-1.0f, -3.0f, -1.0f};  // before the rotation of the Transform
 
 	DirectionalLight()
 		: DirectionalLight({1.0f, 1.0f, 1.0f}){};
-	DirectionalLight(glm::vec3 col, float intensity = 0.2f, glm::vec3 dir = {-1.0f, -3.0f, -1.0f}) {
+	DirectionalLight(glm::vec3 col, float intensity = 3.0f, glm::vec3 dir = {-1.0f, -3.0f, -1.0f}) {
 		color          = col;
 		lightIntensity = intensity;
 		direction      = dir;
