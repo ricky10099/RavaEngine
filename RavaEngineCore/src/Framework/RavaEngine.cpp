@@ -226,6 +226,8 @@ void Engine::UpdateEditorCamera() {
 }
 
 void Engine::UpdatePhysics() {
+	UpdateRigidBodyTransform();  // moves made since the last frame, such as in input callbacks
+
 	// After a long frame, drop the time that cannot be caught up instead of slowing down the next frames as well.
 	m_accumulator = glm::min(m_accumulator + m_timestep, MAX_PHYSICS_STEPS * PHYSICS_TIMESTEP);
 
@@ -262,8 +264,13 @@ void Engine::UpdateSceneCamera() {
 void Engine::UpdateRigidBodyTransform() {
 	for (auto [entity, rigidBody, transform] :
 		 m_currentScene->GetRegistry().view<Component::RigidBody, Component::Transform>().each()) {
-		physx::PxTransform t(ToTransform(transform.position, transform.GetQuaternion()));
-		rigidBody.actor->setGlobalPose(t);
+		// Only move the actor when the Transform was changed by something other than physics.
+		physx::PxTransform pose(rigidBody.GetPose(transform));
+		if (pose == rigidBody.syncedPose) {
+			continue;
+		}
+		rigidBody.actor->setGlobalPose(pose);
+		rigidBody.syncedPose = pose;
 	}
 }
 }  // namespace Rava

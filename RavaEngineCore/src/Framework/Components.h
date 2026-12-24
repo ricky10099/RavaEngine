@@ -123,6 +123,7 @@ struct DirectionalLight {
 struct RigidBody {
 	UniquePx<physx::PxRigidActor> actor = nullptr;
 	Transform offset{glm::vec3(0.0f)};
+	physx::PxTransform syncedPose{physx::PxIdentity};  // actor pose when it last matched the entity's Transform
 	physx::PxMaterial* material = nullptr;
 	bool useDefaultMaterial     = false;
 
@@ -136,6 +137,10 @@ struct RigidBody {
 		physx::PxMaterial* pxMaterial = nullptr
 	);
 	~RigidBody();
+
+	physx::PxTransform GetPose(const Transform& transform) const {
+		return ToTransform(transform.position - offset.position, glm::quat(transform.rotation - offset.rotation));
+	}
 
 	void UpdateMassAndInertia(float mass) const {
 		if (actor->getType() == physx::PxActorType::eRIGID_DYNAMIC) {

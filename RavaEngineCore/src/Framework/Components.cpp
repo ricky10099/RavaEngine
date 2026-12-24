@@ -11,9 +11,8 @@ RigidBody::RigidBody(
 		useDefaultMaterial = true;
 	}
 
-	physx::PxTransform localTm(
-		ToTransform(entity.GetComponent<Transform>()->position, entity.GetComponent<Transform>()->GetQuaternion())
-	);
+	physx::PxTransform localTm(GetPose(*entity.GetComponent<Transform>()));
+	syncedPose = localTm;
 
 	if (isDynamic) {
 		actor           = WrapUnique(Engine::s_Instance->GetPhysicsSystem().GetPhysics().createRigidDynamic(localTm));

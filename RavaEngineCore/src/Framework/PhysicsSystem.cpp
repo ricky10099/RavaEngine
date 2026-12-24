@@ -160,8 +160,15 @@ void PhysicsSystem::Update(Scene* scene, float deltaTime) const {
 	scene->GetPxScene()->fetchResults(true);
 
 	for (auto [entity, rigidBody, transform] : scene->GetRegistry().view<Component::RigidBody, Component::Transform>().each()) {
-		transform.position = ToVec3(rigidBody.actor->getGlobalPose().p) + rigidBody.offset.position;
-		transform.rotation = glm::eulerAngles(ToQuat(rigidBody.actor->getGlobalPose().q)) + rigidBody.offset.rotation;
+		// static actors are only moved by their Transform
+		if (rigidBody.actor->getType() != physx::PxActorType::eRIGID_DYNAMIC) {
+			continue;
+		}
+
+		const physx::PxTransform pose = rigidBody.actor->getGlobalPose();
+		transform.position            = ToVec3(pose.p) + rigidBody.offset.position;
+		transform.rotation            = glm::eulerAngles(ToQuat(pose.q)) + rigidBody.offset.rotation;
+		rigidBody.syncedPose          = rigidBody.GetPose(transform);
 	}
 }
 }  // namespace Rava
