@@ -76,6 +76,7 @@ struct Model {
 
 struct Animation {
 	Unique<Animations> animationList;
+	u32 selectedIndex = 0;  // clip selected in the editor
 
 	Animation(std::string_view path)
 		: animationList(Animations::LoadAnimationsFromFile(path)) {}

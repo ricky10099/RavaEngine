@@ -457,16 +457,14 @@ void Editor::DrawComponents(Shared<Entity> entity) {
 	});
 
 	DrawComponent<Component::Animation>("Animation", entity, [](auto& component) {
-		u32 animationIndex = 0;
-
-		if (component->animationList) {
-			std::string currentAnimationString = component->animationList->GetName(0);
+		if (component->animationList && component->animationList->Size() > 0) {
+			std::string currentAnimationString = component->animationList->GetName(component->selectedIndex);
 			if (ImGui::BeginCombo("##Animation Clip", currentAnimationString.c_str())) {
 				for (int i = 0; i < component->animationList->Size(); i++) {
 					bool isSelected = currentAnimationString == component->animationList->GetName(i);
 					if (ImGui::Selectable(component->animationList->GetName(i).c_str(), isSelected)) {
 						currentAnimationString = component->animationList->GetName(i);
-						u32 animationIndex     = i;
+						component->selectedIndex = i;
 					}
 
 					if (isSelected) {
@@ -481,7 +479,7 @@ void Editor::DrawComponents(Shared<Entity> entity) {
 			ImVec2 buttonSize = {lineHeight + 20.0f, lineHeight};
 			ImGui::SameLine();
 			if (ImGui::Button("Play", buttonSize)) {
-				component->animationList->Start(animationIndex);
+				component->animationList->Start(component->selectedIndex);
 			}
 		}
 	});
