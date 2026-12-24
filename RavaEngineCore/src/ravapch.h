@@ -94,10 +94,6 @@ constexpr auto ASSETS_DIR = "Assets/";
 #define EXPAND_MACRO(x)    x
 #define STRINGIFY_MACRO(x) #x
 
-#define BIT(x) (1 << x)
-
-#define BIND_FN(fn) std::bind(&fn, this, std::placeholders::_1)
-
 #define NO_COPY(type)                      \
 	type(const type&)            = delete; \
 	type& operator=(const type&) = delete;

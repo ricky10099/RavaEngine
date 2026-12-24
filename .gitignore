@@ -10,4 +10,5 @@ Assets/Models/Dragon/
 *.vcxproj
 *.sln
 *.log
+*.aps
 imgui.ini

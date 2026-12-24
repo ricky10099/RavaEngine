@@ -1,7 +1,5 @@
 #pragma once
 
-#include "Framework/InputEvents/Event.h"
-
 namespace Rava {
 class Window {
    public:
