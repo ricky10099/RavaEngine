@@ -289,6 +289,15 @@ void ufbxLoader::LoadMesh(const ufbx_node* fbxNode, const u32 partIndex, Mesh& m
 	const ufbx_matrix& positionMatrix = fbxNode->geometry_to_world;
 	const ufbx_matrix normalMatrix    = ufbx_matrix_for_normals(&positionMatrix);
 
+	if (fbxSkin && skeleton) {
+		// vertices are already in model space, so go back to the geometry before applying the bind matrix
+		const ufbx_matrix modelToGeometry = ufbx_matrix_invert(&positionMatrix);
+		for (const ufbx_skin_cluster* cluster : fbxSkin->clusters) {
+			const ufbx_matrix modelToBone = ufbx_matrix_mul(&cluster->geometry_to_bone, &modelToGeometry);
+			skeleton->bones[cluster->bone_node->typed_id].offsetMatrix = ufbxToglm(modelToBone);
+		}
+	}
+
 	m_fbxNoTangents = m_fbxNoTangents || (!hasTangents);
 	for (size_t fbxFaceIndex = 0; fbxFaceIndex < faceCount; ++fbxFaceIndex) {
 		ufbx_face& fbxFace        = fbxMesh->faces[fbxMeshPart.face_indices.data[fbxFaceIndex]];
@@ -344,7 +353,8 @@ void ufbxLoader::LoadMesh(const ufbx_node* fbxNode, const u32 partIndex, Mesh& m
 					ufbx_skin_weight skinWeight = fbxSkin->weights.data[skinVertex.weight_begin + weightIndex];
 					//int jointIndex              = skinWeight.cluster_index;
 					//float weight                = (float)skinWeight.weight;
-					vertex.jointIds[weightIndex] = skinWeight.cluster_index;
+					// bones are stored in node order, not in cluster order
+					vertex.jointIds[weightIndex] = fbxSkin->clusters[skinWeight.cluster_index]->bone_node->typed_id;
 					vertex.weights[weightIndex]  = (float)skinWeight.weight;
 
 					//switch (weightIndex) {
@@ -374,6 +384,10 @@ void ufbxLoader::LoadMesh(const ufbx_node* fbxNode, const u32 partIndex, Mesh& m
 				if (weightSum > std::numeric_limits<float>::epsilon()) {
 					vertex.weights = vertex.weights / weightSum;
 				}
+			} else if (skeleton) {
+				// a mesh without skin follows its own node
+				vertex.jointIds[0] = fbxNode->typed_id;
+				vertex.weights[0]  = 1.0f;
 			}
 
 			vertices.push_back(vertex);

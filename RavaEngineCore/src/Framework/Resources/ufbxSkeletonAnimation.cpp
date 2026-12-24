@@ -58,10 +58,10 @@ void ufbxLoader::LoadSkeletons() {
 		ufbx_node* node = m_modelScene->nodes.data[nodeIndex];
 		Bone bone          = {};
 		bone.name          = node->name.data;
-		bone.parentIndex             = node->parent ? skeleton->boneMap.at(node->parent->name.data) : -1;
+		bone.parentIndex             = node->parent ? static_cast<i32>(node->parent->typed_id) : -1;
 		bone.localTransform          = ufbxToglm(node->node_to_parent);
 		bone.globalTransform         = ufbxToglm(node->node_to_world);
-		bone.offsetMatrix            = ufbxToglm(node->geometry_to_node);
+		bone.offsetMatrix            = glm::inverse(bone.globalTransform);  // LoadMesh replaces it for skinned bones
 		i32 boneIndex                = static_cast<int>(skeleton->bones.size());
 		skeleton->boneMap[bone.name] = boneIndex;
 		skeleton->bones.push_back(bone);
@@ -71,10 +71,16 @@ void ufbxLoader::LoadSkeletons() {
 		++boneCount;
 	}
 
-	skeleton->skeletonUbo.jointsMatrices.resize(boneCount);
+	if (boneCount > MAX_JOINTS) {
+		ENGINE_WARN("ufbxLoader: {0} has {1} nodes, only the first {2} are animated", m_filePath, boneCount, MAX_JOINTS);
+	}
+
+	// the shader always declares MAX_JOINTS matrices
+	size_t jointCount = glm::max(boneCount, static_cast<u32>(MAX_JOINTS));
+	skeleton->skeletonUbo.jointsMatrices.resize(jointCount, glm::mat4(1.0f));
 
 	if (boneCount != 0) {
-		size_t bufferSize = boneCount * sizeof(glm::mat4);  // in bytes
+		size_t bufferSize = jointCount * sizeof(glm::mat4);  // in bytes
 		skeletonUbo       = std::make_shared<Vulkan::Buffer>(bufferSize);
 		skeletonUbo->Map();
 	}
@@ -103,7 +109,7 @@ void ufbxLoader::LoadAnimationClips() {
 		animation->SetFramerate(framerate);
 		animation->SetTotalFrameCount(num_frames);
 
-		animation->animNodesList.resize(skeleton->bones.size());
+		animation->animNodesList.resize(m_modelScene->nodes.count);
 		for (size_t boneIndex = 0; boneIndex < m_modelScene->nodes.count; ++boneIndex) {
 			ufbx_node* node                   = m_modelScene->nodes.data[boneIndex];
 			AnimationClip::AnimNode& animNode = animation->animNodesList[boneIndex];
