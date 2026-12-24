@@ -290,12 +290,11 @@ bool Editor::DrawEntityNode(Scene* scene, const Shared<Entity>& entity, u32 inde
 	// ImGuiTreeNodeFlags flags = ((m_selectedEntity == entity) ? ImGuiTreeNodeFlags_Selected : 0) |
 	// ImGuiTreeNodeFlags_OpenOnArrow;
 	//  flags |= ImGuiTreeNodeFlags_SpanAvailWidth;
-	ImGui::Selectable(std::string(name + "##" + std::to_string((u32)entity->GetEntityID())).data(), m_selectedIndex == index);
+	ImGui::Selectable(std::string(name + "##" + std::to_string((u32)entity->GetEntityID())).data(), m_selectedEntity == entity);
 	// bool opened = ImGui::TreeNodeEx((void*)entity.get(), flags, name.data());
 
 	if (ImGui::IsItemClicked()) {
 		m_selectedEntity = entity;
-		m_selectedIndex  = index;
 	}
 
 	bool entityDeleted = false;
@@ -317,10 +316,11 @@ bool Editor::DrawEntityNode(Scene* scene, const Shared<Entity>& entity, u32 inde
 	//}
 
 	if (entityDeleted) {
-		scene->DestroyEntity(index);
+		// entity refers to an element of the scene's list, so compare it before the list changes
 		if (m_selectedEntity == entity) {
 			m_selectedEntity = {};
 		}
+		scene->DestroyEntity(index);
 		return false;
 	}
 
@@ -502,13 +502,13 @@ void Editor::DrawComponent(const std::string& name, Shared<Entity> entity, UIFun
 		bool open = ImGui::TreeNodeEx((void*)typeid(T).hash_code(), treeNodeFlags, name.c_str());
 		ImGui::PopStyleVar();
 
+		bool removeComponent = false;
 		if (removable) {
 			ImGui::SameLine(contentRegionAvailable.x - lineHeight * 0.5f);
 			if (ImGui::Button("+", ImVec2{lineHeight, lineHeight})) {
 				ImGui::OpenPopup("ComponentSettings");
 			}
 
-			bool removeComponent = false;
 			if (ImGui::BeginPopup("ComponentSettings")) {
 				if (ImGui::MenuItem("Remove component")) {
 					removeComponent = true;
@@ -516,14 +516,15 @@ void Editor::DrawComponent(const std::string& name, Shared<Entity> entity, UIFun
 
 				ImGui::EndPopup();
 			}
-			if (removeComponent) {
-				entity->RemoveComponent<T>();
-			}
 		}
 
 		if (open) {
 			uiFunction(component);
 			ImGui::TreePop();
+		}
+
+		if (removeComponent) {
+			entity->RemoveComponent<T>();
 		}
 	}
 }

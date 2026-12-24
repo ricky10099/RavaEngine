@@ -40,7 +40,6 @@ class Editor {
 	glm::vec2 m_viewportSize = {0.0f, 0.0f};
 	// glm::vec2 m_viewportBounds[2];
 	Shared<Entity> m_selectedEntity = nullptr;
-	u32 m_selectedIndex             = -1;
 	int m_gizmoType                 = -1;
 
 
