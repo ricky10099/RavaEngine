@@ -39,6 +39,25 @@ static bool IsDirectory(const std::string& filename) {
 	return isDirectory;
 }
 
+// Paths such as "Assets/Models" start from the working directory. When the program is started
+// by double-click, use the nearest folder above the exe that contains Assets.
+static void FindAssetsDirectory() {
+	if (IsDirectory("Assets")) {
+		return;
+	}
+
+	wchar_t exePath[MAX_PATH];
+	GetModuleFileNameW(NULL, exePath, MAX_PATH);
+	std::filesystem::path directory = std::filesystem::path(exePath).parent_path();
+	while (directory != directory.parent_path()) {
+		if (std::filesystem::is_directory(directory / "Assets")) {
+			std::filesystem::current_path(directory);
+			return;
+		}
+		directory = directory.parent_path();
+	}
+}
+
 static bool OpenFileDialog(std::string& filePath) {
 	//  CREATE FILE OBJECT INSTANCE
 	HRESULT f_SysHr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
