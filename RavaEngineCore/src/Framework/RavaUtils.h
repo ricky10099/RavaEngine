@@ -3,9 +3,18 @@
 #include "ravapch.h"
 
 // namespace Rava {
-static std::string GetPathWithoutFileName(const std::filesystem::path& path) {
-	std::filesystem::path withoutFilename{std::filesystem::path(path.parent_path())};
-	std::string pathWithoutFilename = withoutFilename.string();
+// Paths are stored as UTF-8 strings.
+static std::filesystem::path Utf8ToPath(const std::string& path) {
+	return std::filesystem::path(std::u8string(path.begin(), path.end()));
+}
+
+static std::string PathToUtf8(const std::filesystem::path& path) {
+	std::u8string utf8Path = path.u8string();
+	return std::string(utf8Path.begin(), utf8Path.end());
+}
+
+static std::string GetPathWithoutFileName(const std::string& path) {
+	std::string pathWithoutFilename = PathToUtf8(Utf8ToPath(path).parent_path());
 	if (!pathWithoutFilename.empty()) {
 		if (pathWithoutFilename.back() != '/') {
 			pathWithoutFilename += '/';
@@ -15,16 +24,15 @@ static std::string GetPathWithoutFileName(const std::filesystem::path& path) {
 }
 
 static bool FileExists(const std::string& filename) {
-	std::ifstream infile(filename.c_str());
+	std::ifstream infile(Utf8ToPath(filename));
 	return infile.good();
 }
 
 static bool IsDirectory(const std::string& filename) {
 	bool isDirectory = false;
-	std::filesystem::path path(filename);
 
 	try {
-		isDirectory = is_directory(path);
+		isDirectory = std::filesystem::is_directory(Utf8ToPath(filename));
 	} catch (...) {
 		isDirectory = false;
 	}
@@ -47,13 +55,7 @@ static bool OpenFileDialog(std::string& filePath) {
 		return FALSE;
 	}
 
-	char currentPath[FILENAME_MAX];
-	if (!_getcwd(currentPath, sizeof(currentPath))) {
-		return errno;
-	}
-
-	std::string defaultPath   = currentPath + std::string("\\Assets\\");
-	std::wstring wdefaultPath = std::wstring(defaultPath.begin(), defaultPath.end());
+	std::wstring wdefaultPath = (std::filesystem::current_path() / "Assets").wstring();
 
 	IShellItem* pCurFolder = NULL;
 	LPCWSTR deafultPath    = wdefaultPath.c_str();
@@ -91,9 +93,7 @@ static bool OpenFileDialog(std::string& filePath) {
 	}
 
 	//  FORMAT AND STORE THE FILE PATH
-	std::wstring path(f_Path);
-	std::string c(path.begin(), path.end());
-	filePath = c;
+	filePath = PathToUtf8(f_Path);
 
 	////  FORMAT STRING FOR EXECUTABLE NAME
 	// const size_t slash = sFilePath.find_last_of("/\\");

@@ -1,6 +1,7 @@
 #include "ravapch.h"
 
 #define STB_IMAGE_IMPLEMENTATION
+#define STBI_WINDOWS_UTF8
 #include <stb/stb_image.h>
 
 #include "Framework/Vulkan/VKUtils.h"
