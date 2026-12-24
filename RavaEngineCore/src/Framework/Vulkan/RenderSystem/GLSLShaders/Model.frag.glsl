@@ -286,12 +286,12 @@ void main() {
         Lo += (kD * fragColor / PI + specular) * radiance * NdotL * litPercentage;  // note that we already multiplied the BRDF by the Fresnel (kS) so we won't multiply by kS again
     }
 
-    vec3 color = ambientLightColor + Lo;
+    vec3 color = ambientLightColor * fragColor + Lo + emissive.rgb;
     color = Uncharted2(color);
 
     // Set Gamma as 2.0, may set it changable in future
 //	color = pow(color, vec3(1.0 / 2.0));
 	color = pow(color, vec3(1.0 / ubo.gamma));
 
-    outColor = diffuseColor * vec4(color, 1.0);
+    outColor = vec4(color, diffuseColor.a);
 }
