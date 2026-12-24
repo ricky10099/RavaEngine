@@ -5,9 +5,8 @@
 #include "Framework/Input.h"
 
 void Player::Init() {
-	m_model = AddComponent<Rava::Component::Model>("Assets/Models/Tokage/tokage.obj");
-	m_rigidBody = AddRigidBody(Rava::PhysicsSystem::ColliderType::Box, false, true);
-	m_rigidBody->UpdateMassAndInertia(1.0f);
+	AddComponent<Rava::Component::Model>("Assets/Models/Tokage/tokage.obj");
+	AddRigidBody(Rava::PhysicsSystem::ColliderType::Box, false, true)->UpdateMassAndInertia(1.0f);
 }
 
 void Player::Update() {

@@ -76,10 +76,9 @@ class Entity {
 	// const Entity* m_parent;
 	// std::vector<std::shared_ptr<Entity>> m_children;
 
+	// EnTT moves components when another entity is destroyed, so do not store pointers to them.
 	entt::entity m_entity{entt::null};
-	Scene* m_scene                    = nullptr;
-	Component::Name* m_name           = nullptr;
-	Component::Transform* m_transform = nullptr;
+	Scene* m_scene = nullptr;
 
 	bool m_isVisible = true;
 };
