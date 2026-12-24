@@ -60,6 +60,7 @@ class Engine {
 	u32 m_frameCount        = 0;
 
 	static constexpr float PHYSICS_TIMESTEP = 1.0f / 60.0f;
+	static constexpr u32 MAX_PHYSICS_STEPS  = 5;  // per frame
 	float m_accumulator                     = 0.0f;
 
 	Camera m_mainCamera{};
@@ -77,6 +78,7 @@ class Engine {
 	void EditorInputHandle();
 	void RunButton();
 	void UpdateEditorCamera();
+	void UpdatePhysics();
 	void UpdateSceneAndEntities();
 	void UpdateSceneCamera();
 	void UpdateRigidBodyTransform();

@@ -45,23 +45,15 @@ void Engine::Run() {
 		m_timestep      = newTime - m_timeLastFrame;
 		m_timeLastFrame = newTime;
 
-		m_accumulator += m_timestep;
-
 		switch (engineState) {
 			case EngineState::Run:
-				if (m_accumulator >= PHYSICS_TIMESTEP) {
-					m_physicsSystem.Update(m_currentScene.get(), PHYSICS_TIMESTEP);
-					m_accumulator -= PHYSICS_TIMESTEP;
-				}
+				UpdatePhysics();
 				UpdateSceneCamera();
 				UpdateSceneAndEntities();
 				RunButton();
 				break;
 			case EngineState::Debug:
-				if (m_accumulator >= PHYSICS_TIMESTEP) {
-					m_physicsSystem.Update(m_currentScene.get(), PHYSICS_TIMESTEP);
-					m_accumulator -= PHYSICS_TIMESTEP;
-				}
+				UpdatePhysics();
 				UpdateSceneAndEntities();
 				[[fallthrough]];
 			case EngineState::Edit:
@@ -97,6 +89,7 @@ void Engine::LoadScene(Unique<Scene> scene) {
 	}
 	m_renderer.ResetEditor();
 	m_currentScene = std::move(scene);
+	m_accumulator  = 0.0f;
 	ENGINE_INFO("Initializing {0}", m_currentScene->GetName());
 	m_currentScene->CreatePhysXScene();
 	m_currentScene->Init();
@@ -230,6 +223,16 @@ void Engine::UpdateEditorCamera() {
 	m_editorCameraForward = {-sin(m_editorCameraRotation.y), 0.0f, -cos(m_editorCameraRotation.y)};
 	m_editorCameraRight   = {-m_editorCameraForward.z, 0.0f, m_editorCameraForward.x};
 	m_editorCameraUp      = {0.0f, 1.0f, 0.0f};
+}
+
+void Engine::UpdatePhysics() {
+	// After a long frame, drop the time that cannot be caught up instead of slowing down the next frames as well.
+	m_accumulator = glm::min(m_accumulator + m_timestep, MAX_PHYSICS_STEPS * PHYSICS_TIMESTEP);
+
+	while (m_accumulator >= PHYSICS_TIMESTEP) {
+		m_physicsSystem.Update(m_currentScene.get(), PHYSICS_TIMESTEP);
+		m_accumulator -= PHYSICS_TIMESTEP;
+	}
 }
 
 void Engine::UpdateSceneAndEntities() {
