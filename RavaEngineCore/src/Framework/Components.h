@@ -69,6 +69,7 @@ struct Model {
 	Model(const Model&) = default;
 	Model(std::string_view path)
 		: model(MeshModel::CreateMeshModelFromFile(path)) {}
+	bool HasSkeleton() const { return model && model->HasSkeleton(); }
 	void SetOffsetPosition(const glm::vec3& pos) { offset.position = pos; }
 	void SetOffsetRotation(const glm::vec3& rot) { offset.rotation = rot; }
 	void SetOffetScale(const glm::vec3& scale) { offset.scale = scale; }

@@ -57,7 +57,8 @@ void EntityAnimationRenderSystem::Render(FrameInfo& frameInfo, entt::registry& r
 		auto& mesh      = view2.get<Rava::Component::Model>(entity);
 		auto& transform = view2.get<Rava::Component::Transform>(entity);
 
-		if (mesh.model == nullptr) {
+		// EntityRenderSystem draws the models without skeleton
+		if (!mesh.HasSkeleton()) {
 			continue;
 		}
 		EntityPushConstantData push{};

@@ -247,8 +247,9 @@ void Renderer::UpdateAnimations(entt::registry& registry) {
 	for (auto entity : view) {
 		auto& mesh      = view.get<Rava::Component::Model>(entity);
 		auto& animation = view.get<Rava::Component::Animation>(entity);
-		auto skeleton   = mesh.model->GetSkeleton();
-		if (mesh.enable) {
+		// the model or the animation can fail to load, and a model does not need to have a skeleton
+		if (mesh.enable && mesh.HasSkeleton() && animation.animationList) {
+			auto skeleton = mesh.model->GetSkeleton();
 			animation.animationList->Update(*skeleton, m_frameCounter);
 			mesh.model->UpdateAnimation(m_frameCounter);
 		}

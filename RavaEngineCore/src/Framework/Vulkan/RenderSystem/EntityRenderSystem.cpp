@@ -52,12 +52,16 @@ void EntityRenderSystem::CreatePipeline(VkRenderPass renderPass) {
 void EntityRenderSystem::Render(FrameInfo& frameInfo, entt::registry& registry) {
 	m_pipeline->Bind(frameInfo.commandBuffer);
 
-	auto view2 = registry.view<Rava::Component::Model, Rava::Component::Transform>(entt::exclude<Rava::Component::Animation>);
+	auto view2 = registry.view<Rava::Component::Model, Rava::Component::Transform>();
 	for (auto entity : view2) {
 		auto& mesh      = view2.get<Rava::Component::Model>(entity);
 		auto& transform = view2.get<Rava::Component::Transform>(entity);
 
 		if (mesh.model == nullptr) {
+			continue;
+		}
+		// EntityAnimationRenderSystem draws the animated models
+		if (registry.all_of<Rava::Component::Animation>(entity) && mesh.HasSkeleton()) {
 			continue;
 		}
 		EntityPushConstantData push{};
