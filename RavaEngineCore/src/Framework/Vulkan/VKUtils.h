@@ -9,8 +9,16 @@
 	}
 
 static void CheckVKResult(VkResult err) {
-	std::string_view msg("[vulkan] Error: VkResult = {0}", err);
-	VK_CHECK(err, msg);
+	if (err == VK_SUCCESS) {
+		return;
+	}
+
+	// positive results such as VK_SUBOPTIMAL_KHR are not errors
+	if (err > 0) {
+		ENGINE_WARN("[vulkan] VkResult = {0}", static_cast<int>(err));
+		return;
+	}
+	ENGINE_CRITICAL("[vulkan] Error: VkResult = {0}", static_cast<int>(err));
 }
 
 #define VKContext Vulkan::Context::Get()
