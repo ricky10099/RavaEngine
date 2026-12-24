@@ -25,8 +25,8 @@ void Camera::UpdateView() {
 	if (!m_initialized) {
 		return;
 	}
-	m_position = glm::mix(m_position, m_targetPosition, m_positionSmoothness * Timestep::Count());
-	m_rotation = glm::mix(m_rotation, m_targetRotation, m_rotationSmoothness * Timestep::Count());
+	m_position = glm::mix(m_position, m_targetPosition, m_positionSmoothness * Timestep::DeltaTime());
+	m_rotation = glm::mix(m_rotation, m_targetRotation, m_rotationSmoothness * Timestep::DeltaTime());
 
 	SetViewYXZ(m_position, m_rotation);
 }

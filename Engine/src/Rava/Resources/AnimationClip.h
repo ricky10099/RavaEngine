@@ -93,7 +93,7 @@ class AnimationClip {
 	void SetTotalFrameCount(u32 totalFrameCount) { m_totalFrameCount = totalFrameCount; }
 
 	bool IsRunning() const { return (m_repeat || (m_currentKeyFrameTime <= m_lastKeyFrameTime)); }
-	bool WillExpire() const { return (!m_repeat && ((m_currentKeyFrameTime + Timestep::Count()) > m_lastKeyFrameTime)); }
+	bool WillExpire() const { return (!m_repeat && ((m_currentKeyFrameTime + Timestep::DeltaTime()) > m_lastKeyFrameTime)); }
 	std::string_view GetName() const { return m_name; }
 	float GetDuration() const { return m_lastKeyFrameTime - m_firstKeyFrameTime; }
 	float GetFramerates() const { return m_framerate; }

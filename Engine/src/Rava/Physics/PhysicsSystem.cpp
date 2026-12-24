@@ -1,7 +1,7 @@
 #include "ravapch.h"
 
 #include "Rava/Physics/PhysicsSystem.h"
-#include "Rava/Core/RavaEngine.h"
+#include "Rava/Core/Engine.h"
 #include "Rava/Scene/Components.h"
 
 namespace Rava {
@@ -18,8 +18,8 @@ PhysicsSystem::PhysicsSystem()
 }
 
 PhysicsSystem::~PhysicsSystem() {
-	if (m_physicsCallBack) {
-		delete m_physicsCallBack;
+	if (m_physicsCallback) {
+		delete m_physicsCallback;
 	}
 
 	m_defaultMaterial->release();
@@ -79,11 +79,11 @@ physx::PxScene* PhysicsSystem::CreatePhysXScene() {
 	}
 #endif
 
-	if (m_physicsCallBack) {
-		delete m_physicsCallBack;
+	if (m_physicsCallback) {
+		delete m_physicsCallback;
 	}
-	m_physicsCallBack = new PhysicsEventCallback;
-	scene->setSimulationEventCallback(m_physicsCallBack);
+	m_physicsCallback = new PhysicsEventCallback;
+	scene->setSimulationEventCallback(m_physicsCallback);
 
 	return scene;
 }

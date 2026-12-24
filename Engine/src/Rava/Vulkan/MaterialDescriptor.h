@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Rava/Resources/Materials.h"
+#include "Rava/Resources/Material.h"
 
 namespace Vulkan {
 class MaterialDescriptor {

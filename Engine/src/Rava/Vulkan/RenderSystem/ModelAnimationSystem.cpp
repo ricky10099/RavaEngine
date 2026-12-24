@@ -1,7 +1,7 @@
 #include "ravapch.h"
 
 #include "Rava/Vulkan/VKUtils.h"
-#include "Rava/Vulkan/RenderSystem/EntityRenderSystem.h"
+#include "Rava/Vulkan/RenderSystem/ModelAnimationSystem.h"
 #include "Rava/Resources/MeshModel.h"
 #include "Rava/Scene/Components.h"
 
@@ -11,22 +11,22 @@ struct EntityPushConstantData {
 	glm::mat4 normalMatrix{1.f};
 };
 
-EntityRenderSystem::EntityRenderSystem(VkRenderPass renderPass, std::vector<VkDescriptorSetLayout> globalSetLayout) {
+ModelAnimationSystem::ModelAnimationSystem(
+	VkRenderPass renderPass, std::vector<VkDescriptorSetLayout>& globalSetLayout
+) {
 	CreatePipelineLayout(globalSetLayout);
 	CreatePipeline(renderPass);
 }
 
-EntityRenderSystem::~EntityRenderSystem() {
+ModelAnimationSystem::~ModelAnimationSystem() {
 	vkDestroyPipelineLayout(VKContext->GetLogicalDevice(), m_pipelineLayout, nullptr);
 }
 
-void EntityRenderSystem::CreatePipelineLayout(std::vector<VkDescriptorSetLayout> globalSetLayout) {
+void ModelAnimationSystem::CreatePipelineLayout(std::vector<VkDescriptorSetLayout>& globalSetLayout) {
 	VkPushConstantRange pushConstantRange{};
 	pushConstantRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 	pushConstantRange.offset     = 0;
 	pushConstantRange.size       = sizeof(EntityPushConstantData);
-
-	// std::vector<VkDescriptorSetLayout> descriptorSetLayouts{ globalSetLayout };
 
 	VkPipelineLayoutCreateInfo pipelineLayoutInfo{};
 	pipelineLayoutInfo.sType                  = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
@@ -39,33 +39,30 @@ void EntityRenderSystem::CreatePipelineLayout(std::vector<VkDescriptorSetLayout>
 	VK_CHECK(result, "Failed to Create Pipeline Layout!");
 }
 
-void EntityRenderSystem::CreatePipeline(VkRenderPass renderPass) {
+void ModelAnimationSystem::CreatePipeline(VkRenderPass renderPass) {
 	ENGINE_ASSERT(m_pipelineLayout != nullptr, "Cannot Create Pipeline before Pipeline Layout!");
 
 	PipelineConfig pipelineConfig{};
 	Pipeline::DefaultPipelineConfig(pipelineConfig);
 	pipelineConfig.renderPass     = renderPass;
 	pipelineConfig.pipelineLayout = m_pipelineLayout;
-	m_pipeline = std::make_unique<Pipeline>("Shaders/Model.vert.spv", "Shaders/Model.frag.spv", pipelineConfig);
+	m_pipeline = std::make_unique<Pipeline>("Shaders/ModelAnimation.vert.spv", "Shaders/Model.frag.spv", pipelineConfig);
 }
 
-void EntityRenderSystem::Render(FrameInfo& frameInfo, entt::registry& registry) {
+void ModelAnimationSystem::Render(FrameInfo& frameInfo, entt::registry& registry) {
 	m_pipeline->Bind(frameInfo.commandBuffer);
 
-	auto view2 = registry.view<Rava::Component::Model, Rava::Component::Transform>();
+	auto view2 = registry.view<Rava::Component::Model, Rava::Component::Transform, Rava::Component::Animation>();
 	for (auto entity : view2) {
 		auto& mesh      = view2.get<Rava::Component::Model>(entity);
 		auto& transform = view2.get<Rava::Component::Transform>(entity);
 
-		if (mesh.model == nullptr) {
-			continue;
-		}
-		// EntityAnimationRenderSystem draws the animated models
-		if (registry.all_of<Rava::Component::Animation>(entity) && mesh.HasSkeleton()) {
+		// ModelRenderSystem draws the models without skeleton
+		if (!mesh.HasSkeleton()) {
 			continue;
 		}
 		EntityPushConstantData push{};
-		push.modelMatrix  = transform.GetTransform()  * mesh.offset.GetTransform();
+		push.modelMatrix  = transform.GetTransform() * mesh.offset.GetTransform();
 		push.normalMatrix = transform.NormalMatrix() * mesh.offset.NormalMatrix();
 
 		vkCmdPushConstants(

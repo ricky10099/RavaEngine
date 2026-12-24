@@ -1,9 +1,9 @@
 #pragma once
 
 #include "ravapch.h"
-#include "Rava/Core/RavaEngine.h"
+#include "Rava/Core/Engine.h"
 #include "Rava/Resources/MeshModel.h"
-#include "Rava/Resources/Animations.h"
+#include "Rava/Resources/AnimationList.h"
 #include "Rava/Scene/Camera.h"
 #include "Rava/Physics/PhysicsSystem.h"
 #include "Rava/Scene/Entity.h"
@@ -72,15 +72,15 @@ struct Model {
 	bool HasSkeleton() const { return model && model->HasSkeleton(); }
 	void SetOffsetPosition(const glm::vec3& pos) { offset.position = pos; }
 	void SetOffsetRotation(const glm::vec3& rot) { offset.rotation = rot; }
-	void SetOffetScale(const glm::vec3& scale) { offset.scale = scale; }
+	void SetOffsetScale(const glm::vec3& scale) { offset.scale = scale; }
 };
 
 struct Animation {
-	Unique<Animations> animationList;
+	Unique<AnimationList> animationList;
 	u32 selectedIndex = 0;  // clip selected in the editor
 
 	Animation(std::string_view path)
-		: animationList(Animations::LoadAnimationsFromFile(path)) {}
+		: animationList(AnimationList::LoadAnimationsFromFile(path)) {}
 };
 
 struct Camera {

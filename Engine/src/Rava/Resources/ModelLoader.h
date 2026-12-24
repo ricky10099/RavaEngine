@@ -3,7 +3,7 @@
 #include <ufbx/ufbx.h>
 
 #include "Rava/Resources/MeshModel.h"
-#include "Rava/Resources/Animations.h"
+#include "Rava/Resources/AnimationList.h"
 
 namespace Vulkan {
 class Buffer;
@@ -13,7 +13,7 @@ namespace Rava {
 class Texture;
 class Material;
 struct Skeleton;
-class ufbxLoader {
+class ModelLoader {
    public:
 	std::vector<u32> indices{};
 	std::vector<Vertex> vertices{};
@@ -24,9 +24,9 @@ class ufbxLoader {
 	std::map<std::string, u32> boneMap;
 
    public:
-	ufbxLoader() = delete;
-	ufbxLoader(const std::string& filePath);
-	~ufbxLoader() = default;
+	ModelLoader() = delete;
+	ModelLoader(const std::string& filePath);
+	~ModelLoader() = default;
 
 	bool LoadModel(const u32 instanceCount = 1);
 
@@ -59,7 +59,7 @@ class ufbxLoader {
    public:
 	Shared<Skeleton> skeleton;
 	Shared<Vulkan::Buffer> skeletonUbo;
-	Unique<Animations> animations;
+	Unique<AnimationList> animations;
 
    public:
 	bool LoadAnimations();

@@ -12,7 +12,7 @@ class Timestep {
 	operator float() const { return m_timestep.count(); }
 
 	void Print() const;
-	static float Count() { return m_timestep.count(); }
+	static float DeltaTime() { return m_timestep.count(); }
 	std::chrono::duration<float, std::chrono::seconds::period> GetSeconds() const;
 	std::chrono::duration<float, std::chrono::milliseconds::period> GetMilliseconds() const;
 

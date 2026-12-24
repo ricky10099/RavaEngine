@@ -4,9 +4,9 @@
 #include "Rava/Vulkan/SwapChain.h"
 #include "Rava/Vulkan/RenderPass.h"
 #include "Rava/Vulkan/Descriptor.h"
-#include "Rava/Vulkan/RenderSystem/PointLightRenderSystem.h"
-#include "Rava/Vulkan/RenderSystem/EntityRenderSystem.h"
-#include "Rava/Vulkan/RenderSystem/EntityAnimationRenderSystem.h"
+#include "Rava/Vulkan/RenderSystem/LightRenderSystem.h"
+#include "Rava/Vulkan/RenderSystem/ModelRenderSystem.h"
+#include "Rava/Vulkan/RenderSystem/ModelAnimationSystem.h"
 #include "Rava/Vulkan/Buffer.h"
 #include "Rava/Scene/Camera.h"
 #include "Rava/Core/EngineLayer.h"
@@ -55,9 +55,9 @@ class Renderer {
 	std::unique_ptr<SwapChain> m_swapChain;
 
 	std::shared_ptr<RenderPass> m_renderPass;
-	std::unique_ptr<EntityRenderSystem> m_entityRenderSystem;
-	std::unique_ptr<EntityAnimationRenderSystem> m_entityAnimationRenderSystem;
-	std::unique_ptr<PointLightRenderSystem> m_pointLightRenderSystem;
+	std::unique_ptr<ModelRenderSystem> m_modelRenderSystem;
+	std::unique_ptr<ModelAnimationSystem> m_modelAnimationSystem;
+	std::unique_ptr<LightRenderSystem> m_lightRenderSystem;
 
 	std::vector<VkCommandBuffer> m_commandBuffers;
 	VkCommandBuffer m_currentCommandBuffer = VK_NULL_HANDLE;

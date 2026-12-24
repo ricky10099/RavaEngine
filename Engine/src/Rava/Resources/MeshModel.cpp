@@ -1,7 +1,7 @@
 #include "ravapch.h"
 
 #include "Rava/Resources/MeshModel.h"
-#include "Rava/Resources/ufbxLoader.h"
+#include "Rava/Resources/ModelLoader.h"
 #include "Rava/Resources/Skeleton.h"
 #include "Rava/Vulkan/MaterialDescriptor.h"
 #include "Rava/Vulkan/Renderer.h"
@@ -30,7 +30,7 @@ std::vector<VkVertexInputAttributeDescription> Vertex::GetAttributeDescriptions(
 }
 
 Unique<MeshModel> MeshModel::CreateMeshModelFromFile(std::string_view filePath) {
-	ufbxLoader loader{filePath.data()};
+	ModelLoader loader{filePath.data()};
 	if (!loader.LoadModel()) {
 		ENGINE_ERROR("Failed to load Model file {0}", filePath.data());
 		return nullptr;
@@ -38,7 +38,7 @@ Unique<MeshModel> MeshModel::CreateMeshModelFromFile(std::string_view filePath) 
 	return std::make_unique<MeshModel>(loader);
 }
 
-MeshModel::MeshModel(const ufbxLoader& loader) {
+MeshModel::MeshModel(const ModelLoader& loader) {
 	CopyMeshes(loader.meshes);
 	CreateVertexBuffers(loader.vertices);
 	CreateIndexBuffers(loader.indices);

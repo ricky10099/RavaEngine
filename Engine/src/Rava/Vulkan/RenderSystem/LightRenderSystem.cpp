@@ -1,7 +1,7 @@
 #include "ravapch.h"
 
 #include "Rava/Vulkan/VKUtils.h"
-#include "Rava/Vulkan/RenderSystem/PointLightRenderSystem.h"
+#include "Rava/Vulkan/RenderSystem/LightRenderSystem.h"
 #include "Rava/Scene/Components.h"
 #include "Rava/Core/Timestep.h"
 
@@ -12,16 +12,16 @@ struct PointLightPushConstants {
 	float radius;
 };
 
-PointLightRenderSystem::PointLightRenderSystem(VkRenderPass renderPass, VkDescriptorSetLayout globalSetLayout) {
+LightRenderSystem::LightRenderSystem(VkRenderPass renderPass, VkDescriptorSetLayout globalSetLayout) {
 	CreatePipelineLayout(globalSetLayout);
 	CreatePipeline(renderPass);
 }
 
-PointLightRenderSystem::~PointLightRenderSystem() {
+LightRenderSystem::~LightRenderSystem() {
 	vkDestroyPipelineLayout(VKContext->GetLogicalDevice(), m_pipelineLayout, nullptr);
 }
 
-void PointLightRenderSystem::CreatePipelineLayout(VkDescriptorSetLayout globalSetLayout) {
+void LightRenderSystem::CreatePipelineLayout(VkDescriptorSetLayout globalSetLayout) {
 	VkPushConstantRange pushConstantRange{};
 	pushConstantRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 	pushConstantRange.offset     = 0;
@@ -40,7 +40,7 @@ void PointLightRenderSystem::CreatePipelineLayout(VkDescriptorSetLayout globalSe
 	VK_CHECK(result, "Failed to Create Pipeline Layout!");
 }
 
-void PointLightRenderSystem::CreatePipeline(VkRenderPass renderPass) {
+void LightRenderSystem::CreatePipeline(VkRenderPass renderPass) {
 	ENGINE_ASSERT(m_pipelineLayout != nullptr, "Cannot Create Pipeline before Pipeline Layout!");
 
 	PipelineConfig pipelineConfig{};
@@ -53,7 +53,7 @@ void PointLightRenderSystem::CreatePipeline(VkRenderPass renderPass) {
 	m_pipeline = std::make_unique<Pipeline>("Shaders/PointLight.vert.spv", "Shaders/PointLight.frag.spv", pipelineConfig);
 }
 
-void PointLightRenderSystem::Update(FrameInfo& frameInfo, GlobalUbo& ubo, entt::registry& registry) {
+void LightRenderSystem::Update(FrameInfo& frameInfo, GlobalUbo& ubo, entt::registry& registry) {
 	// Point light
 	{
 		int lightIndex = 0;
@@ -94,7 +94,7 @@ void PointLightRenderSystem::Update(FrameInfo& frameInfo, GlobalUbo& ubo, entt::
 	//ubo.m_NumberOfActiveDirectionalLights = lightIndex;
 }
 
-void PointLightRenderSystem::Render(FrameInfo& frameInfo, entt::registry& registry) {
+void LightRenderSystem::Render(FrameInfo& frameInfo, entt::registry& registry) {
 	m_pipeline->Bind(frameInfo.commandBuffer);
 
 	vkCmdBindDescriptorSets(

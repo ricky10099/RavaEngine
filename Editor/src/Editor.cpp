@@ -7,9 +7,9 @@
 #include <ImGuizmo/ImGuizmo.h>
 
 #include "Editor.h"
-#include "Rava/Core/RavaUtils.h"
+#include "Rava/Core/FileUtils.h"
 #include "Rava/Vulkan/VKUtils.h"
-#include "Rava/Core/RavaEngine.h"
+#include "Rava/Core/Engine.h"
 #include "Rava/Vulkan/Renderer.h"
 #include "Rava/Scene/Components.h"
 #include "Rava/Scene/Entity.h"
@@ -84,7 +84,7 @@ void Editor::Init(VkRenderPass renderPass, const std::vector<VkImageView>& swapC
 		io.Fonts->GetGlyphRangesChineseFull()
 	);
 
-	SetEditorStlye();
+	SetEditorStyle();
 	SetEditorThemeColors();
 
 	// Setup Platform/Renderer backends
@@ -193,23 +193,23 @@ void Editor::GizmoInputHandle() {
 		return;
 	}
 
-	if (!Input::IsMouseButtonPress(Mouse::ButtonRight)) {
-		if (Input::IsKeyDown(Key::Q)) {
+	if (!Input::IsMouseButtonPressing(Mouse::ButtonRight)) {
+		if (Input::IsKeyPressed(Key::Q)) {
 			if (!ImGuizmo::IsUsing()) {
 				m_gizmoType = -1;
 			}
 		}
-		if (Input::IsKeyDown(Key::W)) {
+		if (Input::IsKeyPressed(Key::W)) {
 			if (!ImGuizmo::IsUsing()) {
 				m_gizmoType = ImGuizmo::OPERATION::TRANSLATE;
 			}
 		}
-		if (Input::IsKeyDown(Key::E)) {
+		if (Input::IsKeyPressed(Key::E)) {
 			if (!ImGuizmo::IsUsing()) {
 				m_gizmoType = ImGuizmo::OPERATION::ROTATE;
 			}
 		}
-		if (Input::IsKeyDown(Key::R)) {
+		if (Input::IsKeyPressed(Key::R)) {
 			if (!ImGuizmo::IsUsing()) {
 				m_gizmoType = ImGuizmo::OPERATION::SCALE;
 			}
@@ -246,39 +246,39 @@ void Editor::Update() {
 
 void Editor::EditorInputHandle() {
 	static glm::vec3 currentRotation{0.0f};
-	if (Input::IsMouseButtonDown(Mouse::Button1)) {
+	if (Input::IsMouseButtonPressed(Mouse::Button1)) {
 		m_mouseRotateStartPos = Input::GetMousePosition();
 		currentRotation       = m_editorCameraRotation;
 	}
 
-	if (Input::IsMouseButtonPress(Mouse::Button1)) {
+	if (Input::IsMouseButtonPressing(Mouse::Button1)) {
 		glm::vec3 moveDirection{0.0f};
 		glm::vec3 rotation{0.0f};
 
-		if (Input::IsKeyPress(Key::W)) {
+		if (Input::IsKeyPressing(Key::W)) {
 			moveDirection += m_editorCameraForward;
 		}
-		if (Input::IsKeyPress(Key::S)) {
+		if (Input::IsKeyPressing(Key::S)) {
 			moveDirection -= m_editorCameraForward;
 		}
-		if (Input::IsKeyPress(Key::A)) {
+		if (Input::IsKeyPressing(Key::A)) {
 			moveDirection -= m_editorCameraRight;
 		}
-		if (Input::IsKeyPress(Key::D)) {
+		if (Input::IsKeyPressing(Key::D)) {
 			moveDirection += m_editorCameraRight;
 		}
-		if (Input::IsKeyPress(Key::Q)) {
+		if (Input::IsKeyPressing(Key::Q)) {
 			moveDirection += m_editorCameraUp;
 		}
-		if (Input::IsKeyPress(Key::E)) {
+		if (Input::IsKeyPressing(Key::E)) {
 			moveDirection -= m_editorCameraUp;
 		}
 
-		if (Input::IsMouseButtonDown()) {
+		if (Input::IsMouseButtonPressed()) {
 			m_mouseTranslateStartPos = Input::GetMousePosition();
 		}
 
-		if (Input::IsMouseButtonPress()) {
+		if (Input::IsMouseButtonPressing()) {
 			if (Input::GetMouseY() - m_mouseTranslateStartPos.y > 100.0f) {
 				moveDirection -= m_editorCameraForward;
 			} else if (Input::GetMouseY() - m_mouseTranslateStartPos.y < -100.0f) {
@@ -299,11 +299,11 @@ void Editor::EditorInputHandle() {
 			m_editorCameraRotation = currentRotation - 1.0f * rotation;
 		}
 		if (glm::dot(moveDirection, moveDirection) > std::numeric_limits<float>::epsilon()) {
-			m_editorCameraPosition += 3.0f * Timestep::Count() * glm::normalize(moveDirection);
+			m_editorCameraPosition += 3.0f * Timestep::DeltaTime() * glm::normalize(moveDirection);
 		}
 	}
 
-	if (Input::IsKeyDown(Key::F5)) {
+	if (Input::IsKeyPressed(Key::F5)) {
 		if (m_state == EditorState::Edit) {
 			m_state = EditorState::Debug;
 			m_engine.Play();
@@ -313,7 +313,7 @@ void Editor::EditorInputHandle() {
 		}
 	}
 
-	if (Input::IsKeyDown(Key::F7)) {
+	if (Input::IsKeyPressed(Key::F7)) {
 		auto& physicsSystem = m_engine.GetPhysicsSystem();
 		if (physicsSystem.IsPaused()) {
 			physicsSystem.Unpause();
@@ -327,7 +327,7 @@ void Editor::EditorInputHandle() {
 
 
 void Editor::RunButton() {
-	if (Input::IsKeyDown(Key::F6)) {
+	if (Input::IsKeyPressed(Key::F6)) {
 		if (m_state == EditorState::Edit) {
 			m_state = EditorState::Run;
 			m_engine.Play();
@@ -408,7 +408,7 @@ void Editor::DrawGizmo() {
 			m_engine.GetCurrentScene()->GetRegistry().get<Component::Transform>(m_selectedEntity->GetEntityID());
 		glm::mat4 mat4 = transform.GetTransform();
 
-		bool snap       = Input::IsKeyPress(Key::LeftControl);
+		bool snap       = Input::IsKeyPressing(Key::LeftControl);
 		float snapValue = 0.5f;
 		if (m_gizmoType == ImGuizmo::OPERATION::ROTATE) {
 			snapValue = 5.0f;
@@ -774,7 +774,7 @@ void Editor::DisplayAddComponentFromFile(const std::string& entryName) {
 	}
 }
 
-void Editor::SetEditorStlye() {
+void Editor::SetEditorStyle() {
 	ImGuiStyle& style = ImGui::GetStyle();
 
 	style.TabBarOverlineSize = 0.0f;

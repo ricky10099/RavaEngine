@@ -10,20 +10,20 @@ void Player::Init() {
 }
 
 void Player::Update() {
-	if (Input::IsKeyPress(Key::W)) {
-		Translate(glm::vec3{0.0f, 0.0f, -5.0f} * Rava::Timestep::Count());
+	if (Input::IsKeyPressing(Key::W)) {
+		Translate(glm::vec3{0.0f, 0.0f, -5.0f} * Rava::Timestep::DeltaTime());
 	}
-	if (Input::IsKeyPress(Key::S)) {
-		Translate(glm::vec3{0.0f, 0.0f, 5.0f} * Rava::Timestep::Count());
+	if (Input::IsKeyPressing(Key::S)) {
+		Translate(glm::vec3{0.0f, 0.0f, 5.0f} * Rava::Timestep::DeltaTime());
 	}
-	if (Input::IsKeyPress(Key::A)) {
-		Translate(glm::vec3{-5.0f, 0.0f, 0.0f} * Rava::Timestep::Count());
+	if (Input::IsKeyPressing(Key::A)) {
+		Translate(glm::vec3{-5.0f, 0.0f, 0.0f} * Rava::Timestep::DeltaTime());
 	}
-	if (Input::IsKeyPress(Key::D)) {
-		Translate(glm::vec3{5.0f, 0.0f, 0.0f} * Rava::Timestep::Count());
+	if (Input::IsKeyPressing(Key::D)) {
+		Translate(glm::vec3{5.0f, 0.0f, 0.0f} * Rava::Timestep::DeltaTime());
 	}
 
-	if (Input::IsMouseButtonDown()) {
+	if (Input::IsMouseButtonPressed()) {
 		
 	}
 }

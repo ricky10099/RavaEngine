@@ -1,9 +1,9 @@
 #include "ravapch.h"
 
-#include "Rava/Resources/ufbxLoader.h"
+#include "Rava/Resources/ModelLoader.h"
 
 namespace Rava {
-glm::mat4 ufbxLoader::ufbxToglm(const ufbx_matrix& ufbxMat) {
+glm::mat4 ModelLoader::ufbxToglm(const ufbx_matrix& ufbxMat) {
 	glm::mat4 glmMat4{};
 	for (u32 column = 0; column < 4; ++column) {
 		glmMat4[column].x = ufbxMat.cols[column].x;
@@ -14,11 +14,11 @@ glm::mat4 ufbxLoader::ufbxToglm(const ufbx_matrix& ufbxMat) {
 	return glmMat4;
 }
 
-glm::vec3 ufbxLoader::ufbxToglm(const ufbx_vec3& ufbxVec3) {
+glm::vec3 ModelLoader::ufbxToglm(const ufbx_vec3& ufbxVec3) {
 	return glm::vec3(ufbxVec3.x, ufbxVec3.y, ufbxVec3.z);
 }
 
-glm::quat ufbxLoader::ufbxToglm(const ufbx_quat& ufbxQuat) {
+glm::quat ModelLoader::ufbxToglm(const ufbx_quat& ufbxQuat) {
 	glm::quat quatGLM{};
 	quatGLM.x = ufbxQuat.x;
 	quatGLM.y = ufbxQuat.y;

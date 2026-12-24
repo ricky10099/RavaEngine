@@ -3,12 +3,12 @@
 #include "Rava/Vulkan/Pipeline.h"
 
 namespace Vulkan {
-class PointLightRenderSystem {
+class LightRenderSystem {
    public:
-	PointLightRenderSystem(VkRenderPass renderPass, VkDescriptorSetLayout globalSetLayout);
-	~PointLightRenderSystem();
+	LightRenderSystem(VkRenderPass renderPass, VkDescriptorSetLayout globalSetLayout);
+	~LightRenderSystem();
 
-	NO_COPY(PointLightRenderSystem)
+	NO_COPY(LightRenderSystem)
 
 	void Update(FrameInfo& frameInfo, GlobalUbo& ubo, entt::registry& registry);
 	void Render(FrameInfo& frameInfo, entt::registry& registry);

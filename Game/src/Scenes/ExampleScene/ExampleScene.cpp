@@ -46,30 +46,30 @@ void ExampleScene::Init() {
 }
 
 void ExampleScene::Update() {
-	 if (Input::IsKeyPress(Key::W)) {
-		m_entity2->Translate(glm::vec3{0.0f, 0.0f, -5.0f} * Rava::Timestep::Count());
+	 if (Input::IsKeyPressing(Key::W)) {
+		m_entity2->Translate(glm::vec3{0.0f, 0.0f, -5.0f} * Rava::Timestep::DeltaTime());
 	 }
-	 if (Input::IsKeyPress(Key::S)) {
-		 m_entity2->Translate(glm::vec3{0.0f, 0.0f, 5.0f} * Rava::Timestep::Count());
+	 if (Input::IsKeyPressing(Key::S)) {
+		 m_entity2->Translate(glm::vec3{0.0f, 0.0f, 5.0f} * Rava::Timestep::DeltaTime());
 	 }
-	 if (Input::IsKeyPress(Key::A)) {
-		 m_entity2->Translate(glm::vec3{-5.0f, 0.0f, 0.0f} * Rava::Timestep::Count());
+	 if (Input::IsKeyPressing(Key::A)) {
+		 m_entity2->Translate(glm::vec3{-5.0f, 0.0f, 0.0f} * Rava::Timestep::DeltaTime());
 	 }
-	 if (Input::IsKeyPress(Key::D)) {
-		 m_entity2->Translate(glm::vec3{5.0f, 0.0f, 0.0f} * Rava::Timestep::Count());
+	 if (Input::IsKeyPressing(Key::D)) {
+		 m_entity2->Translate(glm::vec3{5.0f, 0.0f, 0.0f} * Rava::Timestep::DeltaTime());
 	 }
-	 if (Input::IsKeyPress(Key::Q)) {
-		 m_entity2->Translate(glm::vec3{0.0f, 5.0f, 0.0f} * Rava::Timestep::Count());
+	 if (Input::IsKeyPressing(Key::Q)) {
+		 m_entity2->Translate(glm::vec3{0.0f, 5.0f, 0.0f} * Rava::Timestep::DeltaTime());
 	 }
-	 if (Input::IsKeyPress(Key::E)) {
-		 m_entity2->Translate(glm::vec3{0.0f, -5.0f, 0.0f} * Rava::Timestep::Count());
+	 if (Input::IsKeyPressing(Key::E)) {
+		 m_entity2->Translate(glm::vec3{0.0f, -5.0f, 0.0f} * Rava::Timestep::DeltaTime());
 	 }
 
-	//if (Input::IsKeyPress(Key::Space)) {
-	//	m_testLight->Translate(glm::vec3{0.0f, 1.0f, 0.0f} * Rava::Timestep::Count());
+	//if (Input::IsKeyPressing(Key::Space)) {
+	//	m_testLight->Translate(glm::vec3{0.0f, 1.0f, 0.0f} * Rava::Timestep::DeltaTime());
 	//}
 
-	auto rotateLight = glm::rotate(glm::mat4(1.f), 0.5f * Rava::Timestep::Count(), {0.f, -1.f, 0.f});
+	auto rotateLight = glm::rotate(glm::mat4(1.f), 0.5f * Rava::Timestep::DeltaTime(), {0.f, -1.f, 0.f});
 
 	for (int i = 0; i < m_pointLights.size(); i++) {
 		m_pointLights[i]->SetPosition(glm::vec3(rotateLight * glm::vec4(m_pointLights[i]->GetPosition(), 1.f)));

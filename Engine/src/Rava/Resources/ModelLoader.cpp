@@ -2,9 +2,9 @@
 
 #include <ufbx/ufbx.c>
 
-#include "Rava/Core/RavaUtils.h"
-#include "Rava/Resources/ufbxLoader.h"
-#include "Rava/Resources/Materials.h"
+#include "Rava/Core/FileUtils.h"
+#include "Rava/Resources/ModelLoader.h"
+#include "Rava/Resources/Material.h"
 #include "Rava/Vulkan/MaterialDescriptor.h"
 #include "Rava/Vulkan/Descriptor.h"
 #include "Rava/Vulkan/Renderer.h"
@@ -12,12 +12,12 @@
 extern std::shared_ptr<Vulkan::Buffer> g_DummyBuffer;
 
 namespace Rava {
-ufbxLoader::ufbxLoader(const std::string& filePath)
+ModelLoader::ModelLoader(const std::string& filePath)
 	: m_filePath(filePath) {
 	m_path = GetPathWithoutFileName(filePath);
 }
 
-bool ufbxLoader::LoadModel(const u32 instanceCount) {
+bool ModelLoader::LoadModel(const u32 instanceCount) {
 	ufbx_load_opts loadOptions{};
 	loadOptions.ignore_animation              = true;
 	loadOptions.load_external_files           = true;
@@ -34,7 +34,7 @@ bool ufbxLoader::LoadModel(const u32 instanceCount) {
 	if (m_modelScene == nullptr) {
 		char errorBuffer[512];
 		ufbx_format_error(errorBuffer, sizeof(errorBuffer), &ufbxError);
-		ENGINE_ERROR("ufbxLoader::Load error: file: {0}, error: {1}", m_filePath, errorBuffer);
+		ENGINE_ERROR("ModelLoader::Load error: file: {0}, error: {1}", m_filePath, errorBuffer);
 		return false;
 	}
 
@@ -59,7 +59,7 @@ bool ufbxLoader::LoadModel(const u32 instanceCount) {
 	return true;
 }
 
-void ufbxLoader::LoadMaterials() {
+void ModelLoader::LoadMaterials() {
 	u32 numMaterials = static_cast<u32>(m_modelScene->materials.count);
 	materials.resize(numMaterials);
 	// m_materialTextures.resize(numMaterials);
@@ -78,7 +78,7 @@ void ufbxLoader::LoadMaterials() {
 	}
 }
 
-void ufbxLoader::LoadMaterial(const ufbx_material* fbxMaterial, ufbx_material_pbr_map materialProperty, int materialIndex) {
+void ModelLoader::LoadMaterial(const ufbx_material* fbxMaterial, ufbx_material_pbr_map materialProperty, int materialIndex) {
 	Material& material                           = materials[materialIndex];
 	Material::PBRMaterial& pbrMaterial           = material.pbrMaterial;
 	Material::MaterialTextures& materialTextures = material.materialTextures;
@@ -176,7 +176,7 @@ void ufbxLoader::LoadMaterial(const ufbx_material* fbxMaterial, ufbx_material_pb
 	}
 }
 
-std::shared_ptr<Texture> Rava::ufbxLoader::LoadTexture(ufbx_material_map const& materialMap, bool useSRGB) {
+std::shared_ptr<Texture> Rava::ModelLoader::LoadTexture(ufbx_material_map const& materialMap, bool useSRGB) {
 	std::shared_ptr<Texture> texture;
 	auto createTexture = [&](ufbx_string const& str) {
 		std::string filepath(str.data);
@@ -212,11 +212,11 @@ std::shared_ptr<Texture> Rava::ufbxLoader::LoadTexture(ufbx_material_map const& 
 	}
 
 	std::string filepath(materialMap.texture->filename.data);
-	ENGINE_ERROR("ufbxLoader::LoadTexture(): file '{0}' not found", filepath);
+	ENGINE_ERROR("ModelLoader::LoadTexture(): file '{0}' not found", filepath);
 	return nullptr;
 }
 
-void ufbxLoader::LoadNode(const ufbx_node* fbxNode) {
+void ModelLoader::LoadNode(const ufbx_node* fbxNode) {
 	//ufbx_matrix transform = ufbx_matrix_mul(&parentTransform, &fbxNode->node_to_parent);
 
 	//nodes.push_back(Node{});
@@ -251,13 +251,13 @@ void ufbxLoader::LoadNode(const ufbx_node* fbxNode) {
 	}
 }
 
-void ufbxLoader::LoadMesh(const ufbx_node* fbxNode, const u32 partIndex, Mesh& mesh) {
+void ModelLoader::LoadMesh(const ufbx_node* fbxNode, const u32 partIndex, Mesh& mesh) {
 	ufbx_mesh* fbxMesh                = fbxNode->mesh;
 	const ufbx_mesh_part& fbxMeshPart = fbxNode->mesh->material_parts[partIndex];
 	size_t faceCount                  = fbxMeshPart.num_faces;
 
 	if (!fbxMeshPart.num_triangles) {
-		ENGINE_ERROR("ufbxLoader::LoadMesh: only triangle meshes are supported!");
+		ENGINE_ERROR("ModelLoader::LoadMesh: only triangle meshes are supported!");
 		return;
 	}
 
@@ -430,7 +430,7 @@ void ufbxLoader::LoadMesh(const ufbx_node* fbxNode, const u32 partIndex, Mesh& m
 #pragma endregion
 }
 
-void ufbxLoader::AssignMaterial(Mesh& mesh, const int materialIndex) {
+void ModelLoader::AssignMaterial(Mesh& mesh, const int materialIndex) {
 	// material
 	{
 		if (!(static_cast<size_t>(materialIndex) < materials.size())) {
@@ -465,7 +465,7 @@ void ufbxLoader::AssignMaterial(Mesh& mesh, const int materialIndex) {
 	descriptorWriter.Build(mesh.skeletonDescriptorSet);
 }
 
-void ufbxLoader::CalculateTangents() {
+void ModelLoader::CalculateTangents() {
 	if (indices.size()) {
 		CalculateTangentsFromIndexBuffer(indices);
 	} else {
@@ -481,7 +481,7 @@ void ufbxLoader::CalculateTangents() {
 	}
 }
 
-void ufbxLoader::CalculateTangentsFromIndexBuffer(const std::vector<u32>& indices) {
+void ModelLoader::CalculateTangentsFromIndexBuffer(const std::vector<u32>& indices) {
 	u32 count           = 0;
 	u32 vertexIndex1    = 0;
 	u32 vertexIndex2    = 0;

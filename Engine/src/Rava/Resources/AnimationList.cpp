@@ -1,12 +1,12 @@
 #include "ravapch.h"
 
-#include "Rava/Resources/Animations.h"
+#include "Rava/Resources/AnimationList.h"
 #include "Rava/Resources/Skeleton.h"
-#include "Rava/Resources/ufbxLoader.h"
+#include "Rava/Resources/ModelLoader.h"
 
 namespace Rava {
-Unique<Animations> Animations::LoadAnimationsFromFile(std::string_view filePath) {
-	ufbxLoader loader{filePath.data()};
+Unique<AnimationList> AnimationList::LoadAnimationsFromFile(std::string_view filePath) {
+	ModelLoader loader{filePath.data()};
 	if (!loader.LoadAnimations()) {
 		ENGINE_ERROR("Failed to load Model file {0}", filePath.data());
 		return nullptr;
@@ -15,8 +15,8 @@ Unique<Animations> Animations::LoadAnimationsFromFile(std::string_view filePath)
 	return std::move(loader.animations);
 }
 
-bool Animations::AddAnimationFromFile(std::string_view filePath) {
-	ufbxLoader loader{filePath.data()};
+bool AnimationList::AddAnimationFromFile(std::string_view filePath) {
+	ModelLoader loader{filePath.data()};
 	return loader.LoadAnimations();
 	// ENGINE_ERROR("Failed to load Model file {0}", filePath.data());
 	//	return nullptr;
@@ -25,29 +25,29 @@ bool Animations::AddAnimationFromFile(std::string_view filePath) {
 	// return std::move(loader.animations);
 }
 
-AnimationClip& Animations::operator[](std::string_view animation) {
+AnimationClip& AnimationList::operator[](std::string_view animation) {
 	return *m_animations[animation];
 }
 
-AnimationClip& Animations::operator[](u32 index) {
+AnimationClip& AnimationList::operator[](u32 index) {
 	return *m_animationsVector[index];
 }
 
-void Animations::Push(const Shared<AnimationClip>& animation) {
+void AnimationList::Push(const Shared<AnimationClip>& animation) {
 	if (animation) {
 		m_animations[animation->GetName()] = animation;
 		m_animationsVector.push_back(animation);
 		m_animationNames.push_back(animation->GetName().data());
 		m_nameToIndex[animation->GetName()] = static_cast<int>(m_animationsVector.size() - 1);
 	} else {
-		ENGINE_ERROR("Animations::Push: Animation is empty!");
+		ENGINE_ERROR("AnimationList::Push: Animation is empty!");
 	}
 }
 
-void Animations::Start(std::string_view animation) {
+void AnimationList::Start(std::string_view animation) {
 	auto it = m_animations.find(animation);
 	if (it == m_animations.end()) {
-		ENGINE_ERROR("Animations::Start: animation '{0}' not found!", animation);
+		ENGINE_ERROR("AnimationList::Start: animation '{0}' not found!", animation);
 		return;
 	}
 
@@ -55,9 +55,9 @@ void Animations::Start(std::string_view animation) {
 	m_currentAnimation->Start();
 }
 
-void Animations::Start(size_t index) {
+void AnimationList::Start(size_t index) {
 	if (!(index < m_animationsVector.size())) {
-		ENGINE_ERROR("Animations::Start(u32 index) out of bounds!");
+		ENGINE_ERROR("AnimationList::Start(u32 index) out of bounds!");
 		return;
 	}
 
@@ -68,13 +68,13 @@ void Animations::Start(size_t index) {
 	}
 }
 
-void Animations::Stop() {
+void AnimationList::Stop() {
 	if (m_currentAnimation) {
 		m_currentAnimation->Stop();
 	}
 }
 
-void Animations::Update(Skeleton& skeleton, u32 frameCounter) {
+void AnimationList::Update(Skeleton& skeleton, u32 frameCounter) {
 	if (m_frameCounter != frameCounter) {
 		m_frameCounter = frameCounter;
 
@@ -84,19 +84,19 @@ void Animations::Update(Skeleton& skeleton, u32 frameCounter) {
 	}
 }
 
-void Animations::SetRepeat(bool repeat) {
+void AnimationList::SetRepeat(bool repeat) {
 	if (m_currentAnimation) {
 		m_currentAnimation->SetRepeat(repeat);
 	}
 }
 
-void Animations::SetRepeatAll(bool repeat) {
+void AnimationList::SetRepeatAll(bool repeat) {
 	for (auto& animation : m_animationsVector) {
 		animation->SetRepeat(repeat);
 	}
 }
 
-bool Animations::IsRunning() const {
+bool AnimationList::IsRunning() const {
 	if (m_currentAnimation) {
 		return m_currentAnimation->IsRunning();
 	} else {
@@ -104,7 +104,7 @@ bool Animations::IsRunning() const {
 	}
 }
 
-bool Animations::WillExpire() const {
+bool AnimationList::WillExpire() const {
 	if (m_currentAnimation) {
 		return m_currentAnimation->WillExpire();
 	} else {
@@ -112,7 +112,7 @@ bool Animations::WillExpire() const {
 	}
 }
 
-float Animations::GetCurrentFrameTime() {
+float AnimationList::GetCurrentFrameTime() {
 	if (m_currentAnimation) {
 		return m_currentAnimation->GetCurrentFrameTime();
 	} else {
@@ -120,7 +120,7 @@ float Animations::GetCurrentFrameTime() {
 	}
 }
 
-std::string_view Animations::GetName() {
+std::string_view AnimationList::GetName() {
 	if (m_currentAnimation) {
 		return m_currentAnimation->GetName();
 	} else {
@@ -128,7 +128,7 @@ std::string_view Animations::GetName() {
 	}
 }
 
-int Animations::GetIndex(std::string_view animation) {
+int AnimationList::GetIndex(std::string_view animation) {
 	bool found = false;
 	for (auto& element : m_animationsVector) {
 		if (element->GetName() == animation) {
@@ -144,7 +144,7 @@ int Animations::GetIndex(std::string_view animation) {
 	}
 }
 
-Animations::Iterator& Animations::Iterator::operator++() {
+AnimationList::Iterator& AnimationList::Iterator::operator++() {
 	++m_pointer;
 	return *this;
 }

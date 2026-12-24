@@ -1,14 +1,14 @@
 #include "ravapch.h"
 
-#include "Rava/Core/RavaUtils.h"
-#include "Rava/Resources/ufbxLoader.h"
+#include "Rava/Core/FileUtils.h"
+#include "Rava/Resources/ModelLoader.h"
 #include "Rava/Resources/Skeleton.h"
-#include "Rava/Resources/Animations.h"
+#include "Rava/Resources/AnimationList.h"
 #include "Rava/Resources/AnimationClip.h"
 #include "Rava/Vulkan/Buffer.h"
 
 namespace Rava {
-bool ufbxLoader::LoadAnimations() {
+bool ModelLoader::LoadAnimations() {
 	ufbx_load_opts loadOptions{};
 	loadOptions.ignore_geometry               = true;
 	loadOptions.load_external_files           = true;
@@ -25,7 +25,7 @@ bool ufbxLoader::LoadAnimations() {
 	if (m_modelScene == nullptr) {
 		char errorBuffer[512];
 		ufbx_format_error(errorBuffer, sizeof(errorBuffer), &ufbxError);
-		ENGINE_ERROR("ufbxLoader::Load error: file: {0}, error: {1}", m_filePath, errorBuffer);
+		ENGINE_ERROR("ModelLoader::Load error: file: {0}, error: {1}", m_filePath, errorBuffer);
 		return false;
 	}
 
@@ -41,11 +41,11 @@ bool ufbxLoader::LoadAnimations() {
 	return true;
 }
 
-bool ufbxLoader::AddAnimation() {
+bool ModelLoader::AddAnimation() {
 	return false;
 }
 
-void ufbxLoader::LoadSkeletons() {
+void ModelLoader::LoadSkeletons() {
 	u32 boneCount = 0;
 
 	if (m_modelScene->bones.count == 0) {
@@ -72,7 +72,7 @@ void ufbxLoader::LoadSkeletons() {
 	}
 
 	if (boneCount > MAX_JOINTS) {
-		ENGINE_WARN("ufbxLoader: {0} has {1} nodes, only the first {2} are animated", m_filePath, boneCount, MAX_JOINTS);
+		ENGINE_WARN("ModelLoader: {0} has {1} nodes, only the first {2} are animated", m_filePath, boneCount, MAX_JOINTS);
 	}
 
 	// the shader always declares MAX_JOINTS matrices
@@ -86,8 +86,8 @@ void ufbxLoader::LoadSkeletons() {
 	}
 }
 
-void ufbxLoader::LoadAnimationClips() {
-	animations                = std::make_unique<Animations>();
+void ModelLoader::LoadAnimationClips() {
+	animations                = std::make_unique<AnimationList>();
 	size_t numberOfAnimations = m_modelScene->anim_stacks.count;
 	for (size_t animationIndex = 0; animationIndex < numberOfAnimations; ++animationIndex) {
 		ufbx_anim_stack& fbxAnimation = *m_modelScene->anim_stacks.data[animationIndex];

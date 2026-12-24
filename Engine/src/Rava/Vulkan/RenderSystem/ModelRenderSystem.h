@@ -3,12 +3,12 @@
 #include "Rava/Vulkan/Pipeline.h"
 
 namespace Vulkan {
-class EntityRenderSystem {
+class ModelRenderSystem {
    public:
-	EntityRenderSystem(VkRenderPass renderPass, std::vector<VkDescriptorSetLayout> globalSetLayouts);
-	~EntityRenderSystem();
+	ModelRenderSystem(VkRenderPass renderPass, std::vector<VkDescriptorSetLayout> globalSetLayouts);
+	~ModelRenderSystem();
 
-	NO_COPY(EntityRenderSystem)
+	NO_COPY(ModelRenderSystem)
 
 	void Render(FrameInfo& frameInfo, entt::registry& registry);
 

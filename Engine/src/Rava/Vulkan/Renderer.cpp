@@ -1,6 +1,6 @@
 #include "ravapch.h"
 
-#include "Rava/Core/RavaEngine.h"
+#include "Rava/Core/Engine.h"
 #include "Rava/Vulkan/Renderer.h"
 #include "Rava/Resources/Texture.h"
 #include "Rava/Resources/Skeleton.h"
@@ -131,11 +131,11 @@ void Renderer::Init() {
 			.Build(m_globalDescriptorSets[i]);
 	}
 
-	m_entityRenderSystem = std::make_unique<EntityRenderSystem>(m_renderPass->Get3DRenderPass(), descriptorSetLayoutsAnimation);
-	m_entityAnimationRenderSystem =
-		std::make_unique<EntityAnimationRenderSystem>(m_renderPass->Get3DRenderPass(), descriptorSetLayoutsAnimation);
-	m_pointLightRenderSystem =
-		std::make_unique<PointLightRenderSystem>(m_renderPass->Get3DRenderPass(), m_globalDescriptorSetLayout);
+	m_modelRenderSystem = std::make_unique<ModelRenderSystem>(m_renderPass->Get3DRenderPass(), descriptorSetLayoutsAnimation);
+	m_modelAnimationSystem =
+		std::make_unique<ModelAnimationSystem>(m_renderPass->Get3DRenderPass(), descriptorSetLayoutsAnimation);
+	m_lightRenderSystem =
+		std::make_unique<LightRenderSystem>(m_renderPass->Get3DRenderPass(), m_globalDescriptorSetLayout);
 }
 
 void Renderer::AttachLayer(Rava::EngineLayer* layer) {
@@ -285,7 +285,7 @@ void Renderer::RenderpassEntities(entt::registry& registry, Rava::Camera& curren
 		//		ubo.inverseView = cam.view.GetInverseView();
 		//	}
 		// }
-		m_pointLightRenderSystem->Update(m_frameInfo, ubo, registry);
+		m_lightRenderSystem->Update(m_frameInfo, ubo, registry);
 		m_uniformBuffers[m_currentFrameIndex]->WriteToBuffer(&ubo);
 		m_uniformBuffers[m_currentFrameIndex]->Flush();
 
@@ -422,8 +422,8 @@ void Renderer::RenderEntities(Rava::Scene* scene) {
 		auto& registry = scene->GetRegistry();
 
 		// 3D objects
-		m_entityRenderSystem->Render(m_frameInfo, registry);
-		m_entityAnimationRenderSystem->Render(m_frameInfo, registry);
+		m_modelRenderSystem->Render(m_frameInfo, registry);
+		m_modelAnimationSystem->Render(m_frameInfo, registry);
 		// m_RenderSystemPbrSA->RenderEntities(m_frameInfo, registry);
 		// m_RenderSystemGrass->RenderEntities(m_frameInfo, registry);
 	}
@@ -431,7 +431,7 @@ void Renderer::RenderEntities(Rava::Scene* scene) {
 
 void Renderer::RenderEnv(entt::registry& registry) {
 	if (m_currentCommandBuffer) {
-		m_pointLightRenderSystem->Render(m_frameInfo, registry);
+		m_lightRenderSystem->Render(m_frameInfo, registry);
 	}
 }
 

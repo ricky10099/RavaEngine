@@ -63,7 +63,7 @@ class PhysicsSystem {
 	physx::PxPvd* m_pvd                         = nullptr;
 	physx::PxPhysics* m_physics                 = nullptr;
 	physx::PxDefaultCpuDispatcher* m_dispatcher = nullptr;
-	PhysicsEventCallback* m_physicsCallBack     = nullptr;
+	PhysicsEventCallback* m_physicsCallback     = nullptr;
 	physx::PxScene* m_scene                     = nullptr;
 	physx::PxMaterial* m_defaultMaterial        = nullptr;
 	bool m_paused                               = false;

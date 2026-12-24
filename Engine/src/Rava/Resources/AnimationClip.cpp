@@ -11,7 +11,7 @@ void AnimationClip::Update(Skeleton& skeleton) {
 		return;
 	}
 
-	m_currentKeyFrameTime += Timestep::Count();
+	m_currentKeyFrameTime += Timestep::DeltaTime();
 
 	if (m_repeat && (m_currentKeyFrameTime > m_lastKeyFrameTime)) {
 		m_currentKeyFrameTime = m_firstKeyFrameTime;

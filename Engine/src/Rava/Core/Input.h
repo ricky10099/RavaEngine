@@ -5,15 +5,15 @@
 
 class Input {
    public:
-	static bool IsKeyPress(KeyCode key);
-	static bool IsKeyDown(KeyCode key);
+	static bool IsKeyPressing(KeyCode key);  // true while the key is held
+	static bool IsKeyPressed(KeyCode key);   // true once, when the key goes down
 	static bool IsKeyRepeat(KeyCode key, u32 frameCount = 2);
-	static bool IsKeyReleas(KeyCode key);
+	static bool IsKeyUp(KeyCode key);
 
-	static bool IsMouseButtonPress(MouseButton button = Mouse::Button0);
-	static bool IsMouseButtonDown(MouseButton button = Mouse::Button0);
+	static bool IsMouseButtonPressing(MouseButton button = Mouse::Button0);
+	static bool IsMouseButtonPressed(MouseButton button = Mouse::Button0);
 	static bool IsMouseButtonRepeat(MouseButton button = Mouse::Button0, u32 frameCount = 2);
-	static bool IsMouseButtonRelease(MouseButton button = Mouse::Button0);
+	static bool IsMouseButtonUp(MouseButton button = Mouse::Button0);
 	static glm::vec2 GetMousePosition();
 	static float GetMouseX();
 	static float GetMouseY();

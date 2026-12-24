@@ -2,10 +2,10 @@
 
 #include "Rava/Vulkan/VKUtils.h"
 #include "Rava/Vulkan/Buffer.h"
-#include "Rava/Resources/Materials.h"
+#include "Rava/Resources/Material.h"
 
 namespace Rava {
-class ufbxLoader;
+class ModelLoader;
 struct Skeleton;
 struct Vertex {
 	glm::vec3 position{};
@@ -53,7 +53,7 @@ class MeshModel {
 	};
 
    public:
-	MeshModel(const ufbxLoader& loader);
+	MeshModel(const ModelLoader& loader);
 	~MeshModel();
 
 	NO_COPY(MeshModel)

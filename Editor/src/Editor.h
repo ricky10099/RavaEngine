@@ -72,7 +72,7 @@ class Editor : public EngineLayer {
 	void DisplayAddComponentEntry(const std::string& entryName);
 	template <typename T>
 	void DisplayAddComponentFromFile(const std::string& entryName);
-	void SetEditorStlye();
+	void SetEditorStyle();
 	void SetEditorThemeColors();
 };
 }  // namespace Rava
