@@ -27,7 +27,8 @@ class Engine {
 	void LoadScene(Unique<Scene> scene);
 	void AttachLayer(Unique<EngineLayer> layer);
 	void Play();
-	void Stop();  // also resets the scene
+	void Stop();  // also resets the scene to what it was before Play
+	const std::string& GetPlayText() const { return m_playText; }  // the scene before Play, as text
 
 	bool IsPlaying() const { return m_isPlaying; }
 	float GetGamma() const { return m_gamma; }
@@ -53,6 +54,7 @@ class Engine {
 	Unique<Scene> m_currentScene = nullptr;
 	Unique<EngineLayer> m_layer  = nullptr;
 	bool m_isPlaying             = true;
+	std::string m_playText;
 
 	float m_gamma    = 2.0f;
 	float m_exposure = 1.0f;

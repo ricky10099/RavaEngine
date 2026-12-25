@@ -5,6 +5,8 @@
 #include "Rava/Scene/Camera.h"
 #include "Rava/Scene/Entity.h"
 #include "Rava/Scene/Components.h"
+#include "Rava/Scene/SceneSerializer.h"
+#include "Rava/Scene/TypeRegistry.h"
 
 namespace Rava {
 Engine* Engine::s_Instance = nullptr;
@@ -66,6 +68,9 @@ void Engine::Run() {
 }
 
 void Engine::LoadScene(Unique<Scene> scene) {
+	if (!scene) {
+		return;  // it failed to load, keep the current one
+	}
 	if (m_currentScene) {
 		vkDeviceWaitIdle(VKContext->GetLogicalDevice());
 		m_physicsSystem.DisconnectPVD();
@@ -77,7 +82,9 @@ void Engine::LoadScene(Unique<Scene> scene) {
 	ENGINE_INFO("Initializing {0}", m_currentScene->GetName());
 	m_currentScene->CreatePhysXScene();
 	m_currentScene->Init();
-	for (auto& entity : m_currentScene->m_entities) {
+	// Init can create more entities
+	for (size_t i = 0; i < m_currentScene->m_entities.size(); ++i) {
+		Shared<Entity> entity = m_currentScene->m_entities[i];
 		entity->Init();
 	}
 	if (m_layer) {
@@ -95,6 +102,14 @@ void Engine::AttachLayer(Unique<EngineLayer> layer) {
 }
 
 void Engine::Play() {
+	// Load the scene from its text, so that Init sees what was changed in the editor.
+	// A scene class that is not registered builds the scene in code, so it is only built again by Stop.
+	m_playText.clear();
+	if (!TypeRegistry::GetSceneType(*m_currentScene).empty()) {
+		m_playText = SceneSerializer::ToText(*m_currentScene);
+		LoadScene(SceneSerializer::FromText(m_playText, m_currentScene->GetFilePath()));
+	}
+
 	m_isPlaying = true;
 	m_physicsSystem.Unpause();
 }
@@ -105,7 +120,12 @@ void Engine::Stop() {
 	m_physicsSystem.DisconnectPVD();
 	vkDeviceWaitIdle(VKContext->GetLogicalDevice());
 
-	// load the scene again from the beginning
+	if (!m_playText.empty()) {
+		LoadScene(SceneSerializer::FromText(m_playText, m_currentScene->GetFilePath()));
+		return;
+	}
+
+	// build the scene again from the beginning
 	m_currentScene->ClearScene();
 	auto scene = std::move(m_currentScene);
 	LoadScene(std::move(scene));

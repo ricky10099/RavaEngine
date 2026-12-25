@@ -40,6 +40,7 @@ class Camera {
 	float GetOrthographicSize() const { return m_orthographicSize; }
 	float GetOrthographicNearClip() const { return m_orthographicNear; }
 	float GetOrthographicFarClip() const { return m_orthographicFar; }
+	float GetAspectRatio() const { return m_aspect; }
 	bool GetIsSmoothTranslate() const { return m_isSmoothTranslate; }
 	const glm::mat4& GetProjection() const { return m_projectionMatrix; }
 	const glm::mat4& GetView() const { return m_viewMatrix; }
