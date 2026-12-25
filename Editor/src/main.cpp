@@ -7,6 +7,7 @@
 
 int main() {
 	FindAssetsDirectory();
+	RegisterTypes();
 
 	try {
 		Rava::Engine engine{};

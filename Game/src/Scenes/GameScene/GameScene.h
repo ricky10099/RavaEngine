@@ -15,11 +15,7 @@ class GameScene : public Rava::Scene {
 	virtual void Update() override;
 
    private:
-	static constexpr glm::vec3 CAMERA_OFFSET = {0.0f, 6.0f, 7.0f};  // from the player
-
 	Shared<Player> m_player;
-	Shared<Rava::Entity> m_field;
-	Shared<Rava::Entity> m_tree;
-	Shared<Rava::Entity> m_directionalLight;
 	Shared<Rava::Entity> m_camera;
+	glm::vec3 m_cameraOffset{0.0f};  // from the player, as placed in the editor
 };

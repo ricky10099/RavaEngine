@@ -7,6 +7,5 @@ class Player : public Rava::Entity {
 	Player(entt::entity entity, Rava::Scene* scene, std::string_view name)
 		: Rava::Entity(entity, scene, name) {}
 
-	virtual void Init() override;
 	virtual void Update() override;
 };
