@@ -46,9 +46,22 @@ Open `RavaEngine.sln`. It has three projects:
 * `Editor`: Run the scenes with the editor | エディタ付きでシーンを実行する
 * `Game`: Run the game without the editor | エディタなしでゲームを実行する
 
-The scenes are in `Game/src/Scenes`. The first scene is chosen in `StartScene.cpp`.
+The first scene is chosen in `Game/src/Scenes/StartScene.cpp`.
 
-シーンは`Game/src/Scenes`にある。最初のシーンは`StartScene.cpp`で決める。
+最初のシーンは`Game/src/Scenes/StartScene.cpp`で決める。
+
+## Scenes
+A scene is a JSON file in `Assets/Scenes`. It has the entities and their components, and the behaviour is C++ code in `Game/src/Scenes`. Use the `File` menu of the editor to make, load and save scenes. `Game` reads the same files, so it does not need to be built again after a scene is changed.
+
+シーンは`Assets/Scenes`にあるJSONファイルです。エンティティとコンポーネントはファイルに、動作は`Game/src/Scenes`のC++コードにある。エディタの`File`メニューでシーンの新規作成、読み込み、保存ができる。`Game`も同じファイルを読むので、シーンを変更しても再ビルドは不要です。
+
+* `New` (Ctrl+N), `Load Scene...` (Ctrl+O), `Save` (Ctrl+S), `Save As...` (Ctrl+Shift+S)
+* F5: Play with the editor camera | エディタのカメラで再生する
+* F6: Play with the camera of the scene | シーンのカメラで再生する
+
+Scene and entity classes used in a scene file have to be registered in `RegisterTypes()` in `StartScene.cpp`.
+
+シーンファイルで使うシーンとエンティティのクラスは、`StartScene.cpp`の`RegisterTypes()`で登録する必要がある。
 
 ## Compiling Shader
 The Vulkan SDK is required. The shaders in `Engine/Shaders` are compiled when building in Visual Studio.
@@ -66,4 +79,5 @@ Vulkan SDKが必要です。`Engine/Shaders`のシェーダは Visual Studio で
 * [Dear ImGui](https://github.com/ocornut/imgui) GUI library | GUIライブラリ
 * [stb_image.h](https://github.com/nothings/stb): Load image | 画像の読み込み
 * [ufbx](https://github.com/ufbx/ufbx) Load model | モデルの読み込み
+* [JSON for Modern C++](https://github.com/nlohmann/json) Scene files | シーンファイル
 * [PhysX](https://github.com/NVIDIA-Omniverse/PhysX) Physics engine | 物理演算エンジン
