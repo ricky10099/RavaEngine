@@ -61,14 +61,16 @@ struct Transform {
 };
 
 struct Model {
-	Shared<MeshModel> model;
+	Shared<MeshModel> model;  // nullptr when the file could not be loaded
+	std::string filePath;
 	Transform offset{glm::vec3(0.0f)};
 	bool enable = true;
 
 	Model()             = delete;
 	Model(const Model&) = default;
 	Model(std::string_view path)
-		: model(MeshModel::CreateMeshModelFromFile(path)) {}
+		: model(MeshModel::CreateMeshModelFromFile(path))
+		, filePath(path) {}
 	bool HasSkeleton() const { return model && model->HasSkeleton(); }
 	void SetOffsetPosition(const glm::vec3& pos) { offset.position = pos; }
 	void SetOffsetRotation(const glm::vec3& rot) { offset.rotation = rot; }
@@ -77,10 +79,12 @@ struct Model {
 
 struct Animation {
 	Unique<AnimationList> animationList;
+	std::string filePath;
 	u32 selectedIndex = 0;  // clip selected in the editor
 
 	Animation(std::string_view path)
-		: animationList(AnimationList::LoadAnimationsFromFile(path)) {}
+		: animationList(AnimationList::LoadAnimationsFromFile(path))
+		, filePath(path) {}
 };
 
 struct Camera {
@@ -131,8 +135,14 @@ struct RigidBody {
 	physx::PxMaterial* material = nullptr;
 	bool useDefaultMaterial     = false;
 
-	RigidBody()                 = delete;
-	RigidBody(const RigidBody&) = default;
+	// call CreateActor after changing these
+	PhysicsSystem::ColliderType colliderType = PhysicsSystem::ColliderType::Box;
+	bool isTrigger                           = false;
+	bool isDynamic                           = false;
+	float density                            = 0.0f;  // 0 keeps the default mass of PhysX, which is 1
+
+	RigidBody() = delete;
+	NO_COPY(RigidBody)
 	RigidBody(
 		Entity& entity,
 		PhysicsSystem::ColliderType colliderType,
@@ -142,14 +152,17 @@ struct RigidBody {
 	);
 	~RigidBody();
 
+	void CreateActor(Entity& entity);  // replaces the current actor
+
 	physx::PxTransform GetPose(const Transform& transform) const {
 		return ToTransform(transform.position - offset.position, glm::quat(transform.rotation - offset.rotation));
 	}
 
-	void UpdateMassAndInertia(float mass) const {
-		if (actor->getType() == physx::PxActorType::eRIGID_DYNAMIC) {
+	void UpdateMassAndInertia(float newDensity) {
+		density = newDensity;
+		if (density > 0.0f && actor->getType() == physx::PxActorType::eRIGID_DYNAMIC) {
 			physx::PxRigidDynamic* rigidBody = reinterpret_cast<physx::PxRigidDynamic*>(actor.get());
-			physx::PxRigidBodyExt::updateMassAndInertia(*rigidBody, mass);
+			physx::PxRigidBodyExt::updateMassAndInertia(*rigidBody, density);
 		}
 	}
 };

@@ -5,7 +5,10 @@
 namespace Rava::Component {
 RigidBody::RigidBody(
 	Entity& entity, PhysicsSystem::ColliderType colliderType, bool isTrigger, bool isDynamic, physx::PxMaterial* pxMaterial
-) {
+)
+	: colliderType(colliderType)
+	, isTrigger(isTrigger)
+	, isDynamic(isDynamic) {
 	if (pxMaterial) {
 		material = pxMaterial;
 	} else {
@@ -13,6 +16,10 @@ RigidBody::RigidBody(
 		useDefaultMaterial = true;
 	}
 
+	CreateActor(entity);
+}
+
+void RigidBody::CreateActor(Entity& entity) {
 	physx::PxTransform localTm(GetPose(*entity.GetComponent<Transform>()));
 	syncedPose = localTm;
 
@@ -33,15 +40,25 @@ RigidBody::RigidBody(
 	glm::vec3 lower{}, upper{};
 	MeshModel* meshModel = nullptr;
 	float width                = 1.0f;
-	bool hasModel              = entity.HasComponent<Component::Model>();
-	if (hasModel) {
+	if (entity.HasComponent<Component::Model>()) {
 		meshModel = entity.GetComponent<Model>()->model.get();
+	}
+	bool hasModel = meshModel != nullptr;
+	if (hasModel) {
 		lower     = meshModel->GetBounds().lower;
 		upper     = meshModel->GetBounds().upper;
 		width     = meshModel->GetWidth();
 	}
 
-	switch (colliderType) {
+	auto shapeType = colliderType;
+	bool needModel = shapeType == PhysicsSystem::ColliderType::Plane || shapeType == PhysicsSystem::ColliderType::ConvexMesh
+				  || shapeType == PhysicsSystem::ColliderType::TriangleMesh;
+	if (needModel && !hasModel) {
+		ENGINE_WARN("The collider of {0} needs a model, using a box instead", entity.GetName());
+		shapeType = PhysicsSystem::ColliderType::Box;
+	}
+
+	switch (shapeType) {
 		case PhysicsSystem::ColliderType::Box: {
 			physx::PxBoxGeometry box;
 			if (hasModel) {
@@ -87,6 +104,8 @@ RigidBody::RigidBody(
 			break;
 		}
 	}
+
+	UpdateMassAndInertia(density);
 }
 
 RigidBody::~RigidBody() {
@@ -94,10 +113,9 @@ RigidBody::~RigidBody() {
 		material->release();
 	}
 
-	auto flag = physx::PxActorTypeFlag::eRIGID_DYNAMIC | physx::PxActorTypeFlag::eRIGID_STATIC;
-
-	if (Engine::s_Instance->GetCurrentPxScene()->getNbActors(flag) > 0) {
-		Engine::s_Instance->GetCurrentPxScene()->removeActor(*actor);
+	// the actor may belong to no physics scene yet, or to one that is not the current one
+	if (actor->getScene()) {
+		actor->getScene()->removeActor(*actor);
 	}
 }
 }  // namespace Rava::Component
