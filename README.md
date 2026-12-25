@@ -56,6 +56,8 @@ A scene is a JSON file in `Assets/Scenes`. It has the entities and their compone
 シーンは`Assets/Scenes`にあるJSONファイルです。エンティティとコンポーネントはファイルに、動作は`Game/src/Scenes`のC++コードにある。エディタの`File`メニューでシーンの新規作成、読み込み、保存ができる。`Game`も同じファイルを読むので、シーンを変更しても再ビルドは不要です。
 
 * `New` (Ctrl+N), `Load Scene...` (Ctrl+O), `Save` (Ctrl+S), `Save As...` (Ctrl+Shift+S)
+* Hold the right mouse button in the `Viewport` panel to look around, and move with W, A, S, D, Q, E | `Viewport`パネルで右ボタンを押しながら見回し、W、A、S、D、Q、Eで移動する
+* The panels can be docked anywhere. Delete `imgui.ini` to get the first layout back | パネルは自由にドッキングできる。`imgui.ini`を削除すると最初の配置に戻る
 * F5: Play with the editor camera | エディタのカメラで再生する
 * F6: Play with the camera of the scene | シーンのカメラで再生する
 
