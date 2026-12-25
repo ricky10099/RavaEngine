@@ -14,11 +14,11 @@ RenderPass::RenderPass(SwapChain* swapChain)
 	// m_BufferMaterialFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
 	// m_BufferEmissionFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
 
-	Create3DRenderPass();
+	Create3DRenderPass(VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, m_3DRenderPass);
+	Create3DRenderPass(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, m_viewportRenderPass);
 	// CreatePostProcessingRenderPass();
 	CreateGUIRenderPass();
 
-	CreateColorAttachmentResources();
 	CreateDepthResources();
 
 	// CreateGBufferImages();
@@ -34,10 +34,6 @@ RenderPass::~RenderPass() {
 	vkDestroyImage(VKContext->GetLogicalDevice(), m_depthImage, nullptr);
 	vkFreeMemory(VKContext->GetLogicalDevice(), m_depthImageMemory, nullptr);
 
-	vkDestroyImageView(VKContext->GetLogicalDevice(), m_colorAttachmentView, nullptr);
-	vkDestroyImage(VKContext->GetLogicalDevice(), m_colorAttachmentImage, nullptr);
-	vkFreeMemory(VKContext->GetLogicalDevice(), m_colorAttachmentImageMemory, nullptr);
-
 	for (auto framebuffer : m_3DFramebuffers) {
 		vkDestroyFramebuffer(VKContext->GetLogicalDevice(), framebuffer, nullptr);
 	}
@@ -49,11 +45,13 @@ RenderPass::~RenderPass() {
 	}
 
 	vkDestroyRenderPass(VKContext->GetLogicalDevice(), m_3DRenderPass, nullptr);
+	vkDestroyRenderPass(VKContext->GetLogicalDevice(), m_viewportRenderPass, nullptr);
 	//  vkDestroyRenderPass(VKContext->GetLogicalDevice(), m_PostProcessingRenderPass, nullptr);
 	vkDestroyRenderPass(VKContext->GetLogicalDevice(), m_GUIRenderPass, nullptr);
 }
 
-void RenderPass::Create3DRenderPass() {
+// Only the final layout can differ, so that the same pipelines can be used with every 3D render pass.
+void RenderPass::Create3DRenderPass(VkImageLayout finalLayout, VkRenderPass& renderPass) {
 	// ATTACHMENT_COLOR
 	VkAttachmentDescription colorAttachment = {};
 	colorAttachment.format                  = m_swapChain->GetSwapChainImageFormat();
@@ -63,7 +61,7 @@ void RenderPass::Create3DRenderPass() {
 	colorAttachment.stencilLoadOp           = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 	colorAttachment.stencilStoreOp          = VK_ATTACHMENT_STORE_OP_DONT_CARE;
 	colorAttachment.initialLayout           = VK_IMAGE_LAYOUT_UNDEFINED;
-	colorAttachment.finalLayout             = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+	colorAttachment.finalLayout             = finalLayout;
 
 	VkAttachmentReference colorAttachmentRef = {};
 	colorAttachmentRef.attachment            = static_cast<u32>(RenderTargets3D::ATTACHMENT_COLOR);
@@ -230,13 +228,25 @@ void RenderPass::Create3DRenderPass() {
 	subpassTransparency.preserveAttachmentCount = 0;
 	subpassTransparency.pPreserveAttachments    = nullptr;
 
-	VkSubpassDependency dependency = {};
-	dependency.dstSubpass          = 0;
-	dependency.dstAccessMask       = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
-	dependency.dstStageMask        = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
-	dependency.srcSubpass          = VK_SUBPASS_EXTERNAL;
-	dependency.srcAccessMask       = 0;
-	dependency.srcStageMask        = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+	std::array<VkSubpassDependency, 2> dependencies{};
+
+	// wait until the last frame does not use the depth image, or the image of the viewport, any more
+	dependencies[0].srcSubpass    = VK_SUBPASS_EXTERNAL;
+	dependencies[0].srcStageMask  = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT
+								 | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+	dependencies[0].srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+	dependencies[0].dstSubpass    = 0;
+	dependencies[0].dstStageMask  = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+	dependencies[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT
+								  | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+
+	// the GUI reads the image of the viewport
+	dependencies[1].srcSubpass    = 0;
+	dependencies[1].srcStageMask  = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+	dependencies[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+	dependencies[1].dstSubpass    = VK_SUBPASS_EXTERNAL;
+	dependencies[1].dstStageMask  = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+	dependencies[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 
 	std::array<VkAttachmentDescription, 2> attachments = {colorAttachment, depthAttachment};
 	VkRenderPassCreateInfo renderPassInfo              = {};
@@ -245,8 +255,8 @@ void RenderPass::Create3DRenderPass() {
 	renderPassInfo.pAttachments                        = attachments.data();
 	renderPassInfo.subpassCount                        = 1;
 	renderPassInfo.pSubpasses                          = &subpassTransparency;
-	renderPassInfo.dependencyCount                     = 1;
-	renderPassInfo.pDependencies                       = &dependency;
+	renderPassInfo.dependencyCount                     = static_cast<u32>(dependencies.size());
+	renderPassInfo.pDependencies                       = dependencies.data();
 
 #pragma region GBufferDependencies
 	// constexpr u32 NUMBER_OF_DEPENDENCIES = 4;
@@ -309,7 +319,7 @@ void RenderPass::Create3DRenderPass() {
 	// renderPassInfo.pDependencies          = dependencies.data();
 #pragma endregion
 
-	VkResult result = vkCreateRenderPass(VKContext->GetLogicalDevice(), &renderPassInfo, nullptr, &m_3DRenderPass);
+	VkResult result = vkCreateRenderPass(VKContext->GetLogicalDevice(), &renderPassInfo, nullptr, &renderPass);
 	VK_CHECK(result, "Failed to create a 3D Render Pass!");
 }
 
@@ -318,14 +328,12 @@ void RenderPass::CreateGUIRenderPass() {
 	VkAttachmentDescription colorAttachment = {};
 	colorAttachment.format                  = m_swapChain->GetSwapChainImageFormat();
 	colorAttachment.samples                 = VK_SAMPLE_COUNT_1_BIT;
-	// colorAttachment.loadOp         = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-	colorAttachment.loadOp         = VK_ATTACHMENT_LOAD_OP_LOAD;
+	colorAttachment.loadOp         = VK_ATTACHMENT_LOAD_OP_CLEAR;
 	colorAttachment.storeOp        = VK_ATTACHMENT_STORE_OP_STORE;
 	colorAttachment.stencilLoadOp  = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 	colorAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-	// colorAttachment.initialLayout  = VK_IMAGE_LAYOUT_UNDEFINED;
-	colorAttachment.initialLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-	colorAttachment.finalLayout   = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+	colorAttachment.initialLayout  = VK_IMAGE_LAYOUT_UNDEFINED;
+	colorAttachment.finalLayout    = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
 
 	VkAttachmentReference colorAttachmentRef = {};
 	colorAttachmentRef.attachment            = static_cast<u32>(RenderTargetsGUI::ATTACHMENT_COLOR);
@@ -349,9 +357,9 @@ void RenderPass::CreateGUIRenderPass() {
 
 	dependencies[0].srcSubpass      = VK_SUBPASS_EXTERNAL;
 	dependencies[0].dstSubpass      = static_cast<u32>(SubPassesGUI::SUBPASS_GUI);
-	dependencies[0].srcStageMask    = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
+	dependencies[0].srcStageMask    = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;  // where the image of the window is waited for
 	dependencies[0].dstStageMask    = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-	dependencies[0].srcAccessMask   = VK_ACCESS_MEMORY_READ_BIT;
+	dependencies[0].srcAccessMask   = 0;
 	dependencies[0].dstAccessMask   = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
 	dependencies[0].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
 
@@ -374,23 +382,6 @@ void RenderPass::CreateGUIRenderPass() {
 
 	VkResult result = vkCreateRenderPass(VKContext->GetLogicalDevice(), &renderPassInfo, nullptr, &m_GUIRenderPass);
 	VK_CHECK(result, "Failed to create a GUI Render Pass!");
-}
-
-void RenderPass::CreateColorAttachmentResources() {
-	VkFormat format = m_swapChain->GetSwapChainImageFormat();
-
-	CreateImage(
-		m_renderPassExtent.width,
-		m_renderPassExtent.height,
-		format,
-		VK_IMAGE_TILING_OPTIMAL,
-		VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT,
-		VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-		m_colorAttachmentImageMemory,
-		m_colorAttachmentImage
-	);
-
-	CreateImageView(m_colorAttachmentImage, format, VK_IMAGE_ASPECT_COLOR_BIT, m_colorAttachmentView);
 }
 
 void RenderPass::CreateDepthResources() {

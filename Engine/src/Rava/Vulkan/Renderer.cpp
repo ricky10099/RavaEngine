@@ -147,15 +147,24 @@ void Renderer::Init() {
 
 void Renderer::AttachLayer(Rava::EngineLayer* layer) {
 	m_layer = layer;
-	m_layer->Init(m_renderPass->GetGUIRenderPass(), GetSwapChainImages());
+	m_layer->Init(m_renderPass->GetGUIRenderPass(), GetImageCount());
+	SetViewportSize(m_swapChain->Width(), m_swapChain->Height());
 }
 
-std::vector<VkImageView> Renderer::GetSwapChainImages() const {
-	std::vector<VkImageView> images(m_swapChain->ImageCount());
-	for (u32 i = 0; i < images.size(); ++i) {
-		images[i] = m_swapChain->GetImageView(i);
+void Renderer::SetViewportSize(u32 width, u32 height) {
+	if (!m_layer || width == 0 || height == 0) {
+		return;
 	}
-	return images;
+	if (m_viewportImage && m_viewportImage->GetExtent().width == width && m_viewportImage->GetExtent().height == height) {
+		return;
+	}
+
+	vkDeviceWaitIdle(VKContext->GetLogicalDevice());
+	m_viewportImage.reset();
+	m_viewportImage = std::make_unique<ViewportImage>(
+		m_renderPass->GetViewportRenderPass(), m_swapChain->GetSwapChainImageFormat(), VkExtent2D{width, height}
+	);
+	m_layer->ViewportRecreated(m_viewportImage->GetTextureView());
 }
 
 void Renderer::RecreateSwapChain() {
@@ -177,10 +186,6 @@ void Renderer::RecreateSwapChain() {
 		if (!oldSwapChain->CompareSwapFormats(*m_swapChain.get())) {
 			ENGINE_CRITICAL("swap chain image or depth format has changed");
 		}
-	}
-
-	if (m_layer) {
-		m_layer->SwapChainRecreated(GetSwapChainImages());
 	}
 }
 
@@ -343,11 +348,17 @@ void Renderer::Begin3DRenderPass(/*VkCommandBuffer commandBuffer*/) {
 
 	VkRenderPassBeginInfo renderPassInfo{};
 	renderPassInfo.sType       = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-	renderPassInfo.renderPass  = m_renderPass->Get3DRenderPass();
-	renderPassInfo.framebuffer = m_renderPass->Get3DFrameBuffer(m_currentImageIndex);
-
+	if (m_viewportImage) {
+		renderPassInfo.renderPass        = m_renderPass->GetViewportRenderPass();
+		renderPassInfo.framebuffer       = m_viewportImage->GetFramebuffer();
+		renderPassInfo.renderArea.extent = m_viewportImage->GetExtent();
+	} else {
+		renderPassInfo.renderPass        = m_renderPass->Get3DRenderPass();
+		renderPassInfo.framebuffer       = m_renderPass->Get3DFrameBuffer(m_currentImageIndex);
+		renderPassInfo.renderArea.extent = m_swapChain->GetSwapChainExtent();
+	}
 	renderPassInfo.renderArea.offset = {0, 0};
-	renderPassInfo.renderArea.extent = m_swapChain->GetSwapChainExtent();
+	const VkExtent2D extent          = renderPassInfo.renderArea.extent;
 
 	std::array<VkClearValue, static_cast<u32>(RenderPass::RenderTargets3D::NUMBER_OF_ATTACHMENTS)> clearValues{};
 	clearValues[0].color = {
@@ -365,14 +376,14 @@ void Renderer::Begin3DRenderPass(/*VkCommandBuffer commandBuffer*/) {
 
 	VkViewport viewport{};
 	viewport.x        = 0.0f;
-	viewport.y        = static_cast<float>(m_swapChain->GetSwapChainExtent().height);
-	viewport.width    = static_cast<float>(m_swapChain->GetSwapChainExtent().width);
-	viewport.height   = static_cast<float>(m_swapChain->GetSwapChainExtent().height) * -1.0f;
+	viewport.y        = static_cast<float>(extent.height);
+	viewport.width    = static_cast<float>(extent.width);
+	viewport.height   = static_cast<float>(extent.height) * -1.0f;
 	viewport.minDepth = 0.0f;
 	viewport.maxDepth = 1.0f;
 	VkRect2D scissor{
 		{0, 0},
-        m_swapChain->GetSwapChainExtent()
+        extent
 	};
 	vkCmdSetViewport(m_currentCommandBuffer, 0, 1, &viewport);
 	vkCmdSetScissor(m_currentCommandBuffer, 0, 1, &scissor);
@@ -454,6 +465,9 @@ void Renderer::EndScene() {
 			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, m_currentImageIndex, m_currentCommandBuffer
 		);*/
 		EndFrame();
+		if (m_layer) {
+			m_layer->RenderOtherWindows();
+		}
 		// m_swapChain->TransitionSwapChainImageLayout(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
 	}
 }

@@ -3,6 +3,7 @@
 #include "Rava/Vulkan/VKUtils.h"
 #include "Rava/Vulkan/SwapChain.h"
 #include "Rava/Vulkan/RenderPass.h"
+#include "Rava/Vulkan/ViewportImage.h"
 #include "Rava/Vulkan/Descriptor.h"
 #include "Rava/Vulkan/RenderSystem/LightRenderSystem.h"
 #include "Rava/Vulkan/RenderSystem/ModelRenderSystem.h"
@@ -26,6 +27,7 @@ class Renderer {
 
 	void Init();
 	void AttachLayer(Rava::EngineLayer* layer);
+	void SetViewportSize(u32 width, u32 height);  // only with a layer
 	void BeginFrame();
 	void EndFrame();
 	void Begin3DRenderPass();
@@ -45,7 +47,10 @@ class Renderer {
 	std::shared_ptr<RenderPass> GetRenderPass() { return m_renderPass; }
 	u32 GetImageCount() { return static_cast<u32>(m_swapChain->ImageCount()); }
 	u32 GetFrameCounter() const { return m_frameCounter; }
-	float GetAspectRatio() const { return m_swapChain->ExtentAspectRatio(); }
+	// of the scene, which is not in the whole window when there is a layer
+	float GetAspectRatio() const {
+		return m_viewportImage ? m_viewportImage->ExtentAspectRatio() : m_swapChain->ExtentAspectRatio();
+	}
 	u32 GetContextWidth() const { return m_swapChain->Width(); }
 	u32 GetContextHeight() const { return m_swapChain->Height(); }
 	bool FrameInProgress() const { return m_frameInProgress; }
@@ -55,6 +60,7 @@ class Renderer {
 	std::unique_ptr<SwapChain> m_swapChain;
 
 	std::shared_ptr<RenderPass> m_renderPass;
+	std::unique_ptr<ViewportImage> m_viewportImage;  // only with a layer
 	std::unique_ptr<ModelRenderSystem> m_modelRenderSystem;
 	std::unique_ptr<ModelAnimationSystem> m_modelAnimationSystem;
 	std::unique_ptr<LightRenderSystem> m_lightRenderSystem;
@@ -80,6 +86,5 @@ class Renderer {
 	void RecreateSwapChain();
 	void RecreateRenderpass();
 	void Recreate();
-	std::vector<VkImageView> GetSwapChainImages() const;
 };
 }  // namespace Vulkan

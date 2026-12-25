@@ -36,6 +36,7 @@ class Engine {
 	float GetExposure() const { return m_exposure; }
 	void SetExposure(float exposure) { m_exposure = exposure; }
 	float GetAspectRatio() const { return m_renderer.GetAspectRatio(); }
+	void SetViewportSize(u32 width, u32 height) { m_renderer.SetViewportSize(width, height); }
 	const Window& GetWindow() const { return m_ravaWindow; }
 	GLFWwindow* GetGLFWWindow() { return m_ravaWindow.GetGLFWwindow(); }
 	u32 GetCurrentFrameIndex() { return m_renderer.GetFrameIndex(); }

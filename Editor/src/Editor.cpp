@@ -22,8 +22,9 @@
 namespace Rava {
 
 namespace {
-constexpr auto SCENES_DIR = "Assets/Scenes";
-Editor* s_instance        = nullptr;  // for the callback of the window
+constexpr auto SCENES_DIR  = "Assets/Scenes";
+constexpr float GIZMO_SIZE = 64.0f;  // in pixels
+Editor* s_instance         = nullptr;  // for the callback of the window
 }  // namespace
 
 Editor::Editor(Engine& engine)
@@ -35,7 +36,7 @@ Editor::Editor(Engine& engine)
 	m_editorCamera.SetViewYXZ(m_editorCameraPosition, m_editorCameraRotation);
 }
 
-void Editor::Init(VkRenderPass renderPass, const std::vector<VkImageView>& swapChainImages) {
+void Editor::Init(VkRenderPass renderPass, u32 imageCount) {
 	// set up a descriptor pool stored on this instance, see header for more comments on this.
 	VkDescriptorPoolSize pool_sizes[] = {
 		{			   VK_DESCRIPTOR_TYPE_SAMPLER, 1000},
@@ -109,7 +110,7 @@ void Editor::Init(VkRenderPass renderPass, const std::vector<VkImageView>& swapC
 	init_info.Subpass                   = 0;
 	init_info.Allocator                 = VK_NULL_HANDLE;
 	init_info.MinImageCount             = 2;
-	init_info.ImageCount                = static_cast<u32>(swapChainImages.size());
+	init_info.ImageCount                = imageCount;
 	init_info.CheckVkResultFn           = CheckVKResult;
 	ImGui_ImplVulkan_Init(&init_info);
 
@@ -117,9 +118,9 @@ void Editor::Init(VkRenderPass renderPass, const std::vector<VkImageView>& swapC
 	samplerInfo.sType                   = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
 	samplerInfo.magFilter               = VK_FILTER_LINEAR;
 	samplerInfo.minFilter               = VK_FILTER_LINEAR;
-	samplerInfo.addressModeU            = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-	samplerInfo.addressModeV            = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-	samplerInfo.addressModeW            = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+	samplerInfo.addressModeU            = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+	samplerInfo.addressModeV            = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+	samplerInfo.addressModeW            = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 	samplerInfo.anisotropyEnable        = VK_FALSE;
 	samplerInfo.maxAnisotropy           = 1.0f;
 	samplerInfo.borderColor             = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
@@ -133,8 +134,6 @@ void Editor::Init(VkRenderPass renderPass, const std::vector<VkImageView>& swapC
 
 	result = vkCreateSampler(VKContext->GetLogicalDevice(), &samplerInfo, nullptr, &m_textureSampler);
 	VK_CHECK(result, "failed to create texture sampler!");
-
-	SwapChainRecreated(swapChainImages);
 
 	// ask about unsaved changes before the window closes
 	glfwSetWindowCloseCallback(m_engine.GetGLFWWindow(), WindowCloseCallback);
@@ -164,7 +163,10 @@ void Editor::Render(VkCommandBuffer commandBuffer) {
 	ImGui::Render();
 	ImDrawData* drawdata = ImGui::GetDrawData();
 	ImGui_ImplVulkan_RenderDrawData(drawdata, commandBuffer);
+}
 
+// The panels that are dragged out of the main window. They can show the viewport, so the scene has to be drawn first.
+void Editor::RenderOtherWindows() {
 	ImGuiIO& io = ImGui::GetIO();
 	if (io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable) {
 		ImGui::UpdatePlatformWindows();
@@ -174,11 +176,11 @@ void Editor::Render(VkCommandBuffer commandBuffer) {
 
 void Editor::Organize(Scene* scene) {
 	DrawMenuBar(scene);
+	DrawDockSpace();
 	DrawFilePopups(scene);
+	DrawViewport();
 	DrawSceneHierarchy(scene);
-	DrawGizmo();
 
-	ImGui::SetNextWindowSize(ImVec2{400.0f, 100.0f}, ImGuiCond_Once);
 	ImGui::Begin("Render Setting");
 	ImGui::ColorEdit3("Clear Color", (float*)&m_engine.clearColor);
 	float gamma = m_engine.GetGamma();
@@ -194,11 +196,73 @@ void Editor::Organize(Scene* scene) {
 	GizmoInputHandle();
 
 	//ImGui::ShowDemoWindow();
+}
 
-	//    ImGui::Begin("Vulkan Viewport");
-	// ImVec2 windowSize = ImGui::GetContentRegionAvail();
-	//	ImGui::Image((ImTextureID)m_descriptorSets[currentFrame], windowSize);
-	// ImGui::End();
+// The whole window is a place to dock the panels.
+void Editor::DrawDockSpace() {
+	const ImGuiViewport* window = ImGui::GetMainViewport();
+	const ImGuiID dockSpace     = ImGui::GetID("Editor Dock Space");
+
+	// The first layout. After that, ImGui keeps the layout of the user in imgui.ini.
+	if (!ImGui::DockBuilderGetNode(dockSpace)) {
+		ImGui::DockBuilderAddNode(dockSpace, ImGuiDockNodeFlags_DockSpace);
+		ImGui::DockBuilderSetNodeSize(dockSpace, window->WorkSize);
+
+		ImGuiID center     = dockSpace;
+		ImGuiID right      = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.3f, nullptr, &center);
+		ImGuiID left       = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.27f, nullptr, &center);
+		ImGuiID bottomLeft = ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.25f, nullptr, &left);
+
+		ImGui::DockBuilderDockWindow("Viewport", center);
+		ImGui::DockBuilderDockWindow("Scene Hierarchy", left);
+		ImGui::DockBuilderDockWindow("Render Setting", bottomLeft);
+		ImGui::DockBuilderDockWindow("Properties", right);
+		ImGui::DockBuilderFinish(dockSpace);
+	}
+
+	ImGui::DockSpaceOverViewport(dockSpace, window);
+}
+
+// Shows the scene, and the gizmo of the selected entity on top of it.
+void Editor::DrawViewport() {
+	if (std::exchange(m_focusViewport, false)) {
+		ImGui::SetNextWindowFocus();
+	}
+	// Input only knows the main window, so do not let the viewport leave it on its own
+	const ImGuiWindow* window = ImGui::FindWindowByName("Viewport");
+	if (!window || !window->DockIsActive) {
+		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
+	}
+
+	// the keys are for the camera and the game, and dragging is for the gizmo
+	ImGuiWindowFlags flags = ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+	if (m_viewportHovered) {
+		flags |= ImGuiWindowFlags_NoMove;
+	}
+
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, 0.0f});
+	const bool visible = ImGui::Begin("Viewport", nullptr, flags);
+	ImGui::PopStyleVar();
+
+	m_viewportHovered    = false;
+	const ImVec2 panel   = ImGui::GetContentRegionAvail();
+	const glm::vec2 size = {std::floor(panel.x), std::floor(panel.y)};
+	if (visible && size.x >= 1.0f && size.y >= 1.0f) {
+		m_engine.SetViewportSize(static_cast<u32>(size.x), static_cast<u32>(size.y));
+
+		const ImVec2 position = ImGui::GetCursorScreenPos();
+		ImGui::Image((ImTextureID)m_viewportTexture, ImVec2{size.x, size.y});
+		m_viewportHovered = ImGui::IsItemHovered();
+		if (m_viewportHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+			ImGui::SetWindowFocus();  // so that the keys for the camera are not typed into a text field
+		}
+
+		// the gizmo is for the editor camera
+		if (m_state != EditorState::Run) {
+			DrawGizmo({position.x, position.y}, size);
+		}
+	}
+	ImGui::End();
 }
 
 void Editor::GizmoInputHandle() {
@@ -231,17 +295,12 @@ void Editor::GizmoInputHandle() {
 	}
 }
 
-void Editor::SwapChainRecreated(const std::vector<VkImageView>& swapChainImages) {
-	for (auto descriptorSet : m_descriptorSets) {
-		ImGui_ImplVulkan_RemoveTexture(descriptorSet);
+void Editor::ViewportRecreated(VkImageView viewportImage) {
+	if (m_viewportTexture != VK_NULL_HANDLE) {
+		ImGui_ImplVulkan_RemoveTexture(m_viewportTexture);
 	}
-
-	m_descriptorSets.clear();
-	for (auto image : swapChainImages) {
-		m_descriptorSets.push_back(
-			ImGui_ImplVulkan_AddTexture(m_textureSampler, image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
-		);
-	}
+	m_viewportTexture =
+		ImGui_ImplVulkan_AddTexture(m_textureSampler, viewportImage, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 }
 
 void Editor::SceneLoaded() {
@@ -453,6 +512,7 @@ void Editor::SetPlaying(EditorState state) {
 		m_engine.Stop();
 	} else {
 		m_engine.Play();
+		m_focusViewport = true;
 	}
 	m_isChangingPlay = false;
 
@@ -482,9 +542,10 @@ void Editor::EditorInputHandle() {
 	if (Input::IsMouseButtonPressed(Mouse::Button1)) {
 		m_mouseRotateStartPos = Input::GetMousePosition();
 		currentRotation       = m_editorCameraRotation;
+		m_isMovingCamera      = m_viewportHovered;
 	}
 
-	if (Input::IsMouseButtonPressing(Mouse::Button1)) {
+	if (m_isMovingCamera && Input::IsMouseButtonPressing(Mouse::Button1)) {
 		glm::vec3 moveDirection{0.0f};
 		glm::vec3 rotation{0.0f};
 
@@ -628,14 +689,13 @@ void Editor::DrawSceneHierarchy(Scene* scene) {
 	ImGui::End();
 }
 
-void Editor::DrawGizmo() {
+void Editor::DrawGizmo(const glm::vec2& position, const glm::vec2& size) {
 	ImGuizmo::SetOrthographic(false);
 	const auto& projectionMatrix = m_editorCamera.GetProjection();
 	auto& viewMatrix             = m_editorCamera.GetView();
-	ImGuiIO& io                  = ImGui::GetIO();
-	int windowX, windowY;
-	glfwGetWindowPos(m_engine.GetGLFWWindow(), &windowX, &windowY);
-	ImGuizmo::SetRect(windowX, windowY, io.DisplaySize.x, io.DisplaySize.y);
+	ImGuizmo::SetDrawlist();  // of the viewport
+	ImGuizmo::SetRect(position.x, position.y, size.x, size.y);
+	ImGuizmo::SetGizmoSizeClipSpace(GIZMO_SIZE * 2.0f / glm::max(size.x, size.y));  // the same in every viewport
 
 	if (m_selectedEntity && m_gizmoType != -1) {
 		auto& transform =

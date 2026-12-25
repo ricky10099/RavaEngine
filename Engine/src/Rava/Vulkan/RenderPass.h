@@ -52,7 +52,6 @@ class RenderPass {
 
 	NO_COPY(RenderPass)
 
-	VkImageView GetImageViewColorAttachment() const { return m_colorAttachmentView; }
 	// VkImageView GetImageViewGBufferPosition() { return m_GBufferPositionView; }
 	// VkImageView GetImageViewGBufferNormal() { return m_GBufferNormalView; }
 	// VkImageView GetImageViewGBufferColor() { return m_GBufferColorView; }
@@ -65,7 +64,8 @@ class RenderPass {
 	VkFramebuffer GetGUIFrameBuffer(int index) { return m_GUIFramebuffers[index]; }
 	// VkFramebuffer GetPostProcessingFrameBuffer(int index) { return m_PostProcessingFramebuffers[index]; }
 
-	VkRenderPass Get3DRenderPass() const { return m_3DRenderPass; }
+	VkRenderPass Get3DRenderPass() const { return m_3DRenderPass; }              // to the window
+	VkRenderPass GetViewportRenderPass() const { return m_viewportRenderPass; }  // the same, to a ViewportImage
 	VkRenderPass GetGUIRenderPass() const { return m_GUIRenderPass; }
 	// VkRenderPass GetPostProcessingRenderPass() { return m_PostProcessingRenderPass; }
 
@@ -81,7 +81,6 @@ class RenderPass {
 	// VkFormat m_bufferEmissionFormat;
 
 	VkImage m_depthImage;
-	VkImage m_colorAttachmentImage;
 	// VkImage m_GBufferPositionImage;
 	// VkImage m_GBufferNormalImage;
 	// VkImage m_GBufferColorImage;
@@ -89,7 +88,6 @@ class RenderPass {
 	// VkImage m_GBufferEmissionImage;
 
 	VkImageView m_depthImageView;
-	VkImageView m_colorAttachmentView;
 	// VkImageView m_GBufferPositionView;
 	// VkImageView m_GBufferNormalView;
 	// VkImageView m_GBufferColorView;
@@ -97,7 +95,6 @@ class RenderPass {
 	// VkImageView m_GBufferEmissionView;
 
 	VkDeviceMemory m_depthImageMemory;
-	VkDeviceMemory m_colorAttachmentImageMemory;
 	// VkDeviceMemory m_GBufferPositionImageMemory;
 	// VkDeviceMemory m_GBufferNormalImageMemory;
 	// VkDeviceMemory m_GBufferColorImageMemory;
@@ -109,14 +106,14 @@ class RenderPass {
 	// std::vector<VkFramebuffer> m_postProcessingFramebuffers;
 
 	VkRenderPass m_3DRenderPass;
+	VkRenderPass m_viewportRenderPass;
 	VkRenderPass m_GUIRenderPass;
 	// VkRenderPass m_postProcessingRenderPass;
 
    private:
-	void CreateColorAttachmentResources();
 	void CreateDepthResources();
 
-	void Create3DRenderPass();
+	void Create3DRenderPass(VkImageLayout finalLayout, VkRenderPass& renderPass);
 	void CreateGUIRenderPass();
 	// void CreatePostProcessingRenderPass();
 

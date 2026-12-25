@@ -13,14 +13,15 @@ class Editor : public EngineLayer {
 
 	NO_COPY(Editor)
 
-	void Init(VkRenderPass renderPass, const std::vector<VkImageView>& swapChainImages) override;
-	void SwapChainRecreated(const std::vector<VkImageView>& swapChainImages) override;
+	void Init(VkRenderPass renderPass, u32 imageCount) override;
+	void ViewportRecreated(VkImageView viewportImage) override;
 	void SceneLoaded() override;
 
 	void Update() override;
 	void NewFrame() override;
 	void Organize(Scene* scene) override;
 	void Render(VkCommandBuffer commandBuffer) override;
+	void RenderOtherWindows() override;
 
 	void SetSelectedEntity(Shared<Entity> entity) { m_selectedEntity = entity; }
 
@@ -57,13 +58,13 @@ class Editor : public EngineLayer {
 	bool m_isChangingPlay = false;
 
 	VkDescriptorPool m_descriptorPool = VK_NULL_HANDLE;
-	std::vector<VkDescriptorSet> m_descriptorSets;
-	VkSampler m_textureSampler = VK_NULL_HANDLE;
+	VkDescriptorSet m_viewportTexture = VK_NULL_HANDLE;
+	VkSampler m_textureSampler        = VK_NULL_HANDLE;
 
-	bool m_viewportFocused = false, m_viewportHovered = false;
+	bool m_viewportHovered = false;
+	bool m_focusViewport   = false;  // at the next frame
+	bool m_isMovingCamera  = false;  // since the right button was pressed in the viewport
 
-	glm::vec2 m_viewportSize = {0.0f, 0.0f};
-	// glm::vec2 m_viewportBounds[2];
 	Shared<Entity> m_selectedEntity = nullptr;
 	int m_gizmoType                 = -1;
 
@@ -94,8 +95,10 @@ class Editor : public EngineLayer {
 	void RunButton();
 	void UpdateEditorCamera();
 	void GizmoInputHandle();
+	void DrawDockSpace();
+	void DrawViewport();
 	void DrawSceneHierarchy(Scene* scene);
-	void DrawGizmo();
+	void DrawGizmo(const glm::vec2& position, const glm::vec2& size);
 	bool DrawEntityNode(Scene* scene, const Shared<Entity>& entity, u32 index);
 	void DrawComponents(Shared<Entity> entity);
 	template <typename T>
