@@ -58,71 +58,74 @@ static void FindAssetsDirectory() {
 	}
 }
 
-static bool OpenFileDialog(std::string& filePath) {
-	//  CREATE FILE OBJECT INSTANCE
-	HRESULT f_SysHr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-	if (FAILED(f_SysHr)) {
-		return FALSE;
+// The path from the working directory when the file is below it, so that it also works on another computer.
+static std::string ToRelativePath(const std::string& path) {
+	std::error_code error;
+	std::filesystem::path relativePath = std::filesystem::relative(Utf8ToPath(path), error);
+	if (error || relativePath.empty() || *relativePath.begin() == "..") {
+		return path;
+	}
+	std::u8string utf8Path = relativePath.generic_u8string();
+	return std::string(utf8Path.begin(), utf8Path.end());
+}
+
+// Shows the open or save dialog of Windows. Returns false when it is cancelled.
+// extension such as L"json" only shows files of that type and is added to the name when saving.
+static bool ShowFileDialog(std::string& filePath, bool save, const std::string& folder, const wchar_t* extension) {
+	if (FAILED(CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) {
+		return false;
 	}
 
-	// CREATE FileOpenDialog OBJECT
-	IFileOpenDialog* f_FileSystem;
-	f_SysHr =
-		CoCreateInstance(CLSID_FileOpenDialog, NULL, CLSCTX_ALL, IID_IFileOpenDialog, reinterpret_cast<void**>(&f_FileSystem));
-	if (FAILED(f_SysHr)) {
-		CoUninitialize();
-		return FALSE;
+	bool result         = false;
+	IFileDialog* dialog = nullptr;
+	if (SUCCEEDED(CoCreateInstance(
+			save ? CLSID_FileSaveDialog : CLSID_FileOpenDialog, NULL, CLSCTX_ALL, IID_PPV_ARGS(&dialog)
+		))) {
+		// without FOS_NOCHANGEDIR the dialog can change the working directory, which breaks the paths of the assets
+		FILEOPENDIALOGOPTIONS options = 0;
+		dialog->GetOptions(&options);
+		dialog->SetOptions(options | FOS_NOCHANGEDIR | FOS_FORCEFILESYSTEM);
+
+		std::wstring pattern;
+		if (extension) {
+			pattern                  = std::wstring(L"*.") + extension;
+			COMDLG_FILTERSPEC filter = {pattern.c_str(), pattern.c_str()};
+			dialog->SetFileTypes(1, &filter);
+			dialog->SetDefaultExtension(extension);
+		}
+		if (save && !filePath.empty()) {
+			dialog->SetFileName(Utf8ToPath(filePath).filename().c_str());
+		}
+
+		std::error_code error;
+		std::filesystem::path folderPath = std::filesystem::absolute(Utf8ToPath(folder), error).make_preferred();
+		IShellItem* folderItem           = nullptr;
+		if (SUCCEEDED(SHCreateItemFromParsingName(folderPath.c_str(), NULL, IID_PPV_ARGS(&folderItem)))) {
+			dialog->SetDefaultFolder(folderItem);
+			folderItem->Release();
+		}
+
+		IShellItem* file = nullptr;
+		if (SUCCEEDED(dialog->Show(NULL)) && SUCCEEDED(dialog->GetResult(&file))) {
+			PWSTR path = nullptr;
+			if (SUCCEEDED(file->GetDisplayName(SIGDN_FILESYSPATH, &path))) {
+				filePath = PathToUtf8(path);
+				result   = true;
+				CoTaskMemFree(path);
+			}
+			file->Release();
+		}
+		dialog->Release();
 	}
-
-	std::wstring wdefaultPath = (std::filesystem::current_path() / "Assets").wstring();
-
-	IShellItem* pCurFolder = NULL;
-	LPCWSTR deafultPath    = wdefaultPath.c_str();
-	f_SysHr                = SHCreateItemFromParsingName(deafultPath, NULL, IID_PPV_ARGS(&pCurFolder));
-	if (SUCCEEDED(f_SysHr)) {
-		f_FileSystem->SetDefaultFolder(pCurFolder);
-		pCurFolder->Release();
-	}
-
-	//  SHOW OPEN FILE DIALOG WINDOW
-	f_SysHr = f_FileSystem->Show(NULL);
-	if (FAILED(f_SysHr)) {
-		f_FileSystem->Release();
-		CoUninitialize();
-		return FALSE;
-	}
-
-	//  RETRIEVE FILE NAME FROM THE SELECTED ITEM
-	IShellItem* f_Files;
-	f_SysHr = f_FileSystem->GetResult(&f_Files);
-	if (FAILED(f_SysHr)) {
-		f_FileSystem->Release();
-		CoUninitialize();
-		return FALSE;
-	}
-
-	//  STORE AND CONVERT THE FILE NAME
-	PWSTR f_Path;
-	f_SysHr = f_Files->GetDisplayName(SIGDN_FILESYSPATH, &f_Path);
-	if (FAILED(f_SysHr)) {
-		f_Files->Release();
-		f_FileSystem->Release();
-		CoUninitialize();
-		return FALSE;
-	}
-
-	//  FORMAT AND STORE THE FILE PATH
-	filePath = PathToUtf8(f_Path);
-
-	////  FORMAT STRING FOR EXECUTABLE NAME
-	// const size_t slash = sFilePath.find_last_of("/\\");
-	// sSelectedFile      = sFilePath.substr(slash + 1);
-
-	//  SUCCESS, CLEAN UP
-	CoTaskMemFree(f_Path);
-	f_Files->Release();
-	f_FileSystem->Release();
 	CoUninitialize();
-	return TRUE;
+	return result;
+}
+
+static bool OpenFileDialog(std::string& filePath, const std::string& folder = "Assets", const wchar_t* extension = nullptr) {
+	return ShowFileDialog(filePath, false, folder, extension);
+}
+
+static bool SaveFileDialog(std::string& filePath, const std::string& folder, const wchar_t* extension) {
+	return ShowFileDialog(filePath, true, folder, extension);
 }
 //}  // namespace Rava

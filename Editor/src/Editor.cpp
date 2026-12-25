@@ -10,6 +10,8 @@
 #include "Rava/Core/FileUtils.h"
 #include "Rava/Vulkan/VKUtils.h"
 #include "Rava/Core/Engine.h"
+#include "Rava/Scene/SceneSerializer.h"
+#include "Rava/Scene/TypeRegistry.h"
 #include "Rava/Vulkan/Renderer.h"
 #include "Rava/Scene/Components.h"
 #include "Rava/Scene/Entity.h"
@@ -18,6 +20,11 @@
 #include "Rava/Core/Window.h"
 
 namespace Rava {
+
+namespace {
+constexpr auto SCENES_DIR = "Assets/Scenes";
+Editor* s_instance        = nullptr;  // for the callback of the window
+}  // namespace
 
 Editor::Editor(Engine& engine)
 	: m_engine(engine) {
@@ -128,9 +135,14 @@ void Editor::Init(VkRenderPass renderPass, const std::vector<VkImageView>& swapC
 	VK_CHECK(result, "failed to create texture sampler!");
 
 	SwapChainRecreated(swapChainImages);
+
+	// ask about unsaved changes before the window closes
+	glfwSetWindowCloseCallback(m_engine.GetGLFWWindow(), WindowCloseCallback);
+	s_instance = this;
 }
 
 Editor::~Editor() {
+	s_instance = nullptr;
 	if (m_descriptorPool == VK_NULL_HANDLE) {
 		return;
 	}
@@ -161,6 +173,8 @@ void Editor::Render(VkCommandBuffer commandBuffer) {
 }
 
 void Editor::Organize(Scene* scene) {
+	DrawMenuBar(scene);
+	DrawFilePopups(scene);
 	DrawSceneHierarchy(scene);
 	DrawGizmo();
 
@@ -233,9 +247,228 @@ void Editor::SwapChainRecreated(const std::vector<VkImageView>& swapChainImages)
 void Editor::SceneLoaded() {
 	m_selectedEntity = nullptr;
 	m_gizmoType      = -1;
+	if (!m_isChangingPlay) {
+		m_savedText = SceneSerializer::ToText(*m_engine.GetCurrentScene());
+	}
+}
+
+void Editor::DrawMenuBar(Scene* scene) {
+	const bool canEdit = m_state == EditorState::Edit;
+	if (ImGui::BeginMainMenuBar()) {
+		if (ImGui::BeginMenu("File")) {
+			if (ImGui::MenuItem("New", "Ctrl+N", false, canEdit)) {
+				RequestFileAction(FileAction::New);
+			}
+			if (ImGui::MenuItem("Load Scene...", "Ctrl+O", false, canEdit)) {
+				RequestFileAction(FileAction::Load);
+			}
+			ImGui::Separator();
+			if (ImGui::MenuItem("Save", "Ctrl+S", false, canEdit)) {
+				RequestFileAction(FileAction::Save);
+			}
+			if (ImGui::MenuItem("Save As...", "Ctrl+Shift+S", false, canEdit)) {
+				RequestFileAction(FileAction::SaveAs);
+			}
+			ImGui::EndMenu();
+		}
+
+		const std::string& filePath = scene->GetFilePath();
+		ImGui::TextDisabled("%s", filePath.empty() ? "(not saved to a file)" : filePath.c_str());
+		if (!canEdit) {
+			ImGui::TextDisabled("- Playing");
+		}
+		ImGui::EndMainMenuBar();
+	}
+
+	if (canEdit && m_waitingAction == FileAction::None) {
+		if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_N)) {
+			RequestFileAction(FileAction::New);
+		} else if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_O)) {
+			RequestFileAction(FileAction::Load);
+		} else if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_S)) {
+			RequestFileAction(FileAction::Save);
+		} else if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_S)) {
+			RequestFileAction(FileAction::SaveAs);
+		}
+	}
+}
+
+void Editor::DrawFilePopups(Scene* scene) {
+	const char* unsavedTitle = "Unsaved changes";
+	if (m_waitingAction != FileAction::None && !ImGui::IsPopupOpen(unsavedTitle)) {
+		ImGui::OpenPopup(unsavedTitle);
+	}
+	ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
+	if (ImGui::BeginPopupModal(unsavedTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+		const std::string& filePath = scene->GetFilePath();
+		ImGui::Text("Save the changes to %s?", filePath.empty() ? "the new scene" : filePath.c_str());
+
+		const bool save     = ImGui::Button("Save");
+		ImGui::SameLine();
+		const bool dontSave = ImGui::Button("Don't Save");
+		ImGui::SameLine();
+		const bool cancel   = ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape);
+		if (save || dontSave) {
+			m_fileAction       = m_waitingAction;
+			m_saveBeforeAction = save;
+		}
+		if (save || dontSave || cancel) {
+			m_waitingAction = FileAction::None;
+			ImGui::CloseCurrentPopup();
+		}
+		ImGui::EndPopup();
+	}
+
+	const char* errorTitle = "Error";
+	if (!m_errorMessage.empty() && !ImGui::IsPopupOpen(errorTitle)) {
+		ImGui::OpenPopup(errorTitle);
+	}
+	ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
+	if (ImGui::BeginPopupModal(errorTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+		ImGui::TextUnformatted(m_errorMessage.c_str());
+		if (ImGui::Button("OK")) {
+			m_errorMessage.clear();
+			ImGui::CloseCurrentPopup();
+		}
+		ImGui::EndPopup();
+	}
+}
+
+void Editor::WindowCloseCallback(GLFWwindow* window) {
+	if (s_instance && s_instance->HasUnsavedChanges()) {
+		glfwSetWindowShouldClose(window, GLFW_FALSE);
+		s_instance->m_waitingAction = FileAction::Exit;
+	}
+}
+
+void Editor::RequestFileAction(FileAction action) {
+	const bool losesChanges = action == FileAction::New || action == FileAction::Load;
+	if (losesChanges && HasUnsavedChanges()) {
+		m_waitingAction = action;
+	} else {
+		m_fileAction = action;
+	}
+}
+
+// Runs before the frame begins, because it can replace the scene.
+void Editor::RunFileAction() {
+	const FileAction action = std::exchange(m_fileAction, FileAction::None);
+	if (std::exchange(m_saveBeforeAction, false) && !SaveScene(false)) {
+		return;
+	}
+
+	switch (action) {
+		case FileAction::New:
+			NewScene();
+			break;
+		case FileAction::Load: {
+			std::string filePath;
+			if (OpenFileDialog(filePath, SCENES_DIR, L"json")) {
+				OpenScene(ToRelativePath(filePath));
+			}
+			break;
+		}
+		case FileAction::Save:
+			SaveScene(false);
+			break;
+		case FileAction::SaveAs:
+			SaveScene(true);
+			break;
+		case FileAction::Exit:
+			glfwSetWindowShouldClose(m_engine.GetGLFWWindow(), GLFW_TRUE);
+			break;
+		case FileAction::None:
+			break;
+	}
+}
+
+void Editor::NewScene() {
+	auto scene = std::make_unique<Scene>("Scene");
+
+	auto light = scene->CreateEntity<Entity>("Directional Light");
+	light->AddComponent<Component::DirectionalLight>();
+	auto camera = scene->CreateEntity<Entity>("Camera");
+	camera->AddComponent<Component::Camera>(true);
+	camera->SetPosition({0.0f, 2.0f, 8.0f});
+
+	m_engine.LoadScene(std::move(scene));
+}
+
+void Editor::OpenScene(const std::string& filePath) {
+	auto scene = SceneSerializer::Load(filePath);
+	if (!scene) {
+		m_errorMessage = "Could not load " + filePath + ".\nThe reason is in the log.";
+		return;
+	}
+	m_engine.LoadScene(std::move(scene));
+}
+
+// Returns false when the scene is not saved.
+bool Editor::SaveScene(bool chooseFile) {
+	Scene* scene         = m_engine.GetCurrentScene();
+	std::string filePath = scene->GetFilePath();
+	if (chooseFile || filePath.empty()) {
+		std::filesystem::create_directories(SCENES_DIR);
+		if (filePath.empty()) {
+			filePath = "NewScene.json";
+		}
+		if (!SaveFileDialog(filePath, SCENES_DIR, L"json")) {
+			return false;
+		}
+		filePath = ToRelativePath(filePath);
+	}
+
+	std::string text = GetSceneText();
+	if (!SceneSerializer::SaveText(text, filePath)) {
+		m_errorMessage = "Could not save " + filePath + ".\nThe reason is in the log.";
+		return false;
+	}
+	m_savedText = text;
+	scene->SetFilePath(filePath);
+
+	// The code of a scene class that is not registered is not in the file. Continue with what was saved.
+	if (TypeRegistry::GetSceneType(*scene).empty()) {
+		OpenScene(filePath);
+	}
+	return true;
+}
+
+// The scene as it is edited, not as it is while playing.
+std::string Editor::GetSceneText() {
+	if (m_state != EditorState::Edit && !m_engine.GetPlayText().empty()) {
+		return m_engine.GetPlayText();
+	}
+	return SceneSerializer::ToText(*m_engine.GetCurrentScene());
+}
+
+void Editor::SetPlaying(EditorState state) {
+	// The scene is created again, so find the selected entity by its place in the list.
+	auto& entities       = m_engine.GetCurrentScene()->GetAllEntities();
+	size_t selectedIndex = std::find(entities.begin(), entities.end(), m_selectedEntity) - entities.begin();
+	int gizmoType        = m_gizmoType;
+
+	m_isChangingPlay = true;
+	m_state          = state;
+	if (state == EditorState::Edit) {
+		m_engine.Stop();
+	} else {
+		m_engine.Play();
+	}
+	m_isChangingPlay = false;
+
+	auto& newEntities = m_engine.GetCurrentScene()->GetAllEntities();
+	if (selectedIndex < newEntities.size()) {
+		m_selectedEntity = newEntities[selectedIndex];
+		m_gizmoType      = gizmoType;
+	}
 }
 
 void Editor::Update() {
+	RunFileAction();
+	if (m_waitingAction != FileAction::None) {
+		return;  // the question about unsaved changes is open
+	}
+
 	if (m_state == EditorState::Run) {
 		RunButton();
 	} else {
@@ -305,11 +538,9 @@ void Editor::EditorInputHandle() {
 
 	if (Input::IsKeyPressed(Key::F5)) {
 		if (m_state == EditorState::Edit) {
-			m_state = EditorState::Debug;
-			m_engine.Play();
+			SetPlaying(EditorState::Debug);
 		} else if (m_state == EditorState::Debug) {
-			m_state = EditorState::Edit;
-			m_engine.Stop();
+			SetPlaying(EditorState::Edit);
 		}
 	}
 
@@ -329,11 +560,9 @@ void Editor::EditorInputHandle() {
 void Editor::RunButton() {
 	if (Input::IsKeyPressed(Key::F6)) {
 		if (m_state == EditorState::Edit) {
-			m_state = EditorState::Run;
-			m_engine.Play();
+			SetPlaying(EditorState::Run);
 		} else if (m_state == EditorState::Run) {
-			m_state = EditorState::Edit;
-			m_engine.Stop();
+			SetPlaying(EditorState::Edit);
 		}
 	}
 }
@@ -379,6 +608,11 @@ void Editor::DrawSceneHierarchy(Scene* scene) {
 	if (ImGui::BeginPopupContextWindow(0, flags)) {
 		if (ImGui::MenuItem("Create Empty Entity")) {
 			scene->CreateEntity<Entity>("Empty Entity");
+		}
+		for (auto& type : TypeRegistry::GetEntityTypes()) {
+			if (type != "Entity" && ImGui::MenuItem(("Create " + type).c_str())) {
+				TypeRegistry::CreateEntity(type, *scene, type);
+			}
 		}
 
 		ImGui::EndPopup();
@@ -507,6 +741,9 @@ void Editor::DrawComponents(Shared<Entity> entity) {
 		DisplayAddComponentEntry<Component::DirectionalLight>("Directional Light");
 		DisplayAddComponentFromFile<Component::Model>("Model");
 		DisplayAddComponentFromFile<Component::Animation>("Animation");
+		if (!entity->HasComponent<Component::RigidBody>() && ImGui::MenuItem("Rigid Body")) {
+			entity->AddRigidBody(PhysicsSystem::ColliderType::Box);
+		}
 		ImGui::EndPopup();
 	}
 
@@ -517,9 +754,7 @@ void Editor::DrawComponents(Shared<Entity> entity) {
 		entity,
 		[](auto& component) {
 			DrawVec3Control("Position", component->position);
-			glm::vec3 rotation = glm::degrees(component->rotation);
-			DrawVec3Control("Rotation", rotation);
-			component->rotation = glm::radians(rotation);
+			DrawRotationControl("Rotation", component->rotation);
 			DrawVec3Control("Scale", component->scale, 1.0f);
 		},
 		false
@@ -529,9 +764,7 @@ void Editor::DrawComponents(Shared<Entity> entity) {
 		auto& camera = component->view;
 
 		DrawVec3Control("Offset Position", component->offset.position, 0.0f, 110.0f);
-		glm::vec3 rotation = glm::degrees(component->offset.rotation);
-		DrawVec3Control("Offset Rotation", rotation, 0.0f, 110.0f);
-		component->offset.rotation = glm::radians(rotation);
+		DrawRotationControl("Offset Rotation", component->offset.rotation, 110.0f);
 
 		ImGui::Checkbox("Main camera", &component->mainCamera);
 
@@ -603,9 +836,7 @@ void Editor::DrawComponents(Shared<Entity> entity) {
 
 	DrawComponent<Component::Model>("Model", entity, [](auto& component) {
 		DrawVec3Control("Offset Position", component->offset.position, 0.0f, 110.0f);
-		glm::vec3 rotation = glm::degrees(component->offset.rotation);
-		DrawVec3Control("Offset Rotation", rotation, 0.0f, 110.0f);
-		component->offset.rotation = glm::radians(rotation);
+		DrawRotationControl("Offset Rotation", component->offset.rotation, 110.0f);
 		DrawVec3Control("Offset Scale", component->offset.scale, 1.0f);
 		ImGui::BeginDisabled(true);
 		bool hasSkeleton = component->HasSkeleton();
@@ -638,6 +869,64 @@ void Editor::DrawComponents(Shared<Entity> entity) {
 			if (ImGui::Button("Play", buttonSize)) {
 				component->animationList->Start(component->selectedIndex);
 			}
+		}
+	});
+
+	DrawRigidBody(entity);
+}
+
+void Editor::DrawRigidBody(Shared<Entity> entity) {
+	DrawComponent<Component::RigidBody>("Rigid Body", entity, [&entity](auto& component) {
+		using ColliderType = PhysicsSystem::ColliderType;
+		static const std::pair<ColliderType, const char*> colliders[] = {
+			{ColliderType::Box, "Box"},
+			{ColliderType::Sphere, "Sphere"},
+			{ColliderType::Capsule, "Capsule"},
+			{ColliderType::Plane, "Plane"},
+			{ColliderType::ConvexMesh, "Convex Mesh"},
+			{ColliderType::TriangleMesh, "Triangle Mesh"},
+		};
+
+		bool changed           = false;
+		const char* typeString = "";
+		for (auto& [type, name] : colliders) {
+			if (type == component->colliderType) {
+				typeString = name;
+			}
+		}
+		if (ImGui::BeginCombo("Collider", typeString)) {
+			for (auto& [type, name] : colliders) {
+				// PhysX cannot move these, and has no triggers of the shape of a triangle mesh
+				bool onlyStatic = type == ColliderType::Plane || type == ColliderType::TriangleMesh;
+				bool noTrigger  = type == ColliderType::TriangleMesh;
+				bool possible   = !(onlyStatic && component->isDynamic) && !(noTrigger && component->isTrigger);
+
+				ImGui::BeginDisabled(!possible);
+				if (ImGui::Selectable(name, type == component->colliderType) && type != component->colliderType) {
+					component->colliderType = type;
+					changed                 = true;
+				}
+				ImGui::EndDisabled();
+			}
+			ImGui::EndCombo();
+		}
+
+		bool isMesh = component->colliderType == ColliderType::TriangleMesh;
+		ImGui::BeginDisabled(isMesh || component->colliderType == ColliderType::Plane);
+		changed |= ImGui::Checkbox("Dynamic (moved by physics)", &component->isDynamic);
+		ImGui::EndDisabled();
+		ImGui::BeginDisabled(isMesh);
+		changed |= ImGui::Checkbox("Trigger", &component->isTrigger);
+		ImGui::EndDisabled();
+		ImGui::BeginDisabled(!component->isDynamic);
+		changed |= ImGui::DragFloat("Density", &component->density, 0.01f, 0.0f, 1000.0f);
+		ImGui::EndDisabled();
+
+		DrawVec3Control("Offset Position", component->offset.position, 0.0f, 110.0f);
+		DrawRotationControl("Offset Rotation", component->offset.rotation, 110.0f);
+
+		if (changed) {
+			component->CreateActor(*entity);
 		}
 	});
 }
@@ -681,6 +970,16 @@ void Editor::DrawComponent(const std::string& name, Shared<Entity> entity, UIFun
 		if (removeComponent) {
 			entity->RemoveComponent<T>();
 		}
+	}
+}
+
+// Only changes the value when it is edited, converting to degrees and back is not exact.
+void Editor::DrawRotationControl(const std::string& label, glm::vec3& radians, float columnWidth) {
+	const glm::vec3 before = glm::degrees(radians);
+	glm::vec3 degrees      = before;
+	DrawVec3Control(label, degrees, 0.0f, columnWidth);
+	if (degrees != before) {
+		radians = glm::radians(degrees);
 	}
 }
 
@@ -767,7 +1066,7 @@ void Editor::DisplayAddComponentFromFile(const std::string& entryName) {
 			std::string filePath{""};
 			result = OpenFileDialog(filePath);
 			if (result && filePath != "") {
-				m_selectedEntity->AddComponent<T>(filePath);
+				m_selectedEntity->AddComponent<T>(ToRelativePath(filePath));
 			}
 			ImGui::CloseCurrentPopup();
 		}

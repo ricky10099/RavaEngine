@@ -305,7 +305,7 @@ void LoadEntity(const Json& json, Scene& scene) {
 	Read(json, "type", type);
 	Shared<Entity> entity = TypeRegistry::CreateEntity(type, scene, name);
 	if (!entity) {
-		throw std::runtime_error("entity '" + name + "' has the class '" + type + "', which is not registered");
+		throw std::runtime_error("the class '" + type + "' is not registered");
 	}
 
 	const Json& components = json.at("components");
@@ -315,7 +315,7 @@ void LoadEntity(const Json& json, Scene& scene) {
 			return loader.name == componentName;
 		});
 		if (!known) {
-			throw std::runtime_error("entity '" + name + "' has the unknown component '" + componentName + "'");
+			throw std::runtime_error("unknown component '" + componentName + "'");
 		}
 	}
 	for (auto& loader : COMPONENT_LOADERS) {
@@ -383,7 +383,11 @@ Unique<Scene> SceneSerializer::FromText(const std::string& text, const std::stri
 
 		scene->SetFilePath(filePath);
 		for (auto& entity : json.at("entities")) {
-			LoadEntity(entity, *scene);
+			try {
+				LoadEntity(entity, *scene);
+			} catch (const std::exception& e) {
+				throw std::runtime_error("entity '" + entity.value("name", std::string("without name")) + "': " + e.what());
+			}
 		}
 		return scene;
 	} catch (const std::exception& e) {

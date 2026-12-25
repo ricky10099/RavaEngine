@@ -24,6 +24,7 @@ class Editor : public EngineLayer {
 
 	void SetSelectedEntity(Shared<Entity> entity) { m_selectedEntity = entity; }
 
+	static void DrawRotationControl(const std::string& label, glm::vec3& radians, float columnWidth = 70.0f);
 	static void DrawVec3Control(const std::string& label, glm::vec3& values, float resetValue = 0.0f, float columnWidth = 70.0f);
 
 	template <typename T, typename UIFunction>
@@ -36,8 +37,24 @@ class Editor : public EngineLayer {
 		Run,
 	};
 
+	enum class FileAction {
+		None,
+		New,
+		Load,
+		Save,
+		SaveAs,
+		Exit,
+	};
+
 	Engine& m_engine;
 	EditorState m_state = EditorState::Edit;
+
+	FileAction m_fileAction    = FileAction::None;  // done by the next Update
+	FileAction m_waitingAction = FileAction::None;  // waits for the answer about unsaved changes
+	bool m_saveBeforeAction    = false;
+	std::string m_savedText;  // the scene when it was loaded or saved
+	std::string m_errorMessage;
+	bool m_isChangingPlay = false;
 
 	VkDescriptorPool m_descriptorPool = VK_NULL_HANDLE;
 	std::vector<VkDescriptorSet> m_descriptorSets;
@@ -60,6 +77,19 @@ class Editor : public EngineLayer {
 	glm::vec2 m_mouseTranslateStartPos = {0.0f, 0.0f};
 
    private:
+	void DrawMenuBar(Scene* scene);
+	void DrawFilePopups(Scene* scene);
+	void RequestFileAction(FileAction action);
+	void RunFileAction();
+	void NewScene();
+	void OpenScene(const std::string& filePath);
+	bool SaveScene(bool chooseFile);
+	std::string GetSceneText();
+	bool HasUnsavedChanges() { return GetSceneText() != m_savedText; }
+	static void WindowCloseCallback(GLFWwindow* window);
+
+	void SetPlaying(EditorState state);
+	void DrawRigidBody(Shared<Entity> entity);
 	void EditorInputHandle();
 	void RunButton();
 	void UpdateEditorCamera();
