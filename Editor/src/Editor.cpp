@@ -268,17 +268,23 @@ void Editor::DrawViewport() {
 			ImGui::SetWindowFocus();  // so that the keys for the camera are not typed into a text field
 		}
 
+		bool isMouseOverScene = m_viewportHovered;
 		// the gizmo is for the editor camera
 		if (m_state != EditorState::Run) {
 			const bool isOverGizmo = DrawGizmo({position.x, position.y}, size);
 			DrawGizmoButtons({position.x, position.y}, size);
 
 			// the left button also moves the camera while the right one is held
-			if (m_viewportHovered && !isOverGizmo && !ImGui::IsAnyItemHovered() && !ImGui::IsMouseDown(ImGuiMouseButton_Right)
-				&& ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+			isMouseOverScene &= !isOverGizmo && !ImGui::IsAnyItemHovered() && !ImGui::IsMouseDown(ImGuiMouseButton_Right);
+			if (isMouseOverScene && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !m_engine.GetUISystem().IsMouseUsed()) {
 				m_selectedEntity = PickEntity({position.x, position.y}, size);
 			}
 		}
+
+		const ImVec2 windowPosition = ImGui::GetMainViewport()->Pos;
+		m_engine.SetViewportMouse({position.x - windowPosition.x, position.y - windowPosition.y}, isMouseOverScene);
+	} else {
+		m_engine.SetViewportMouse({0.0f, 0.0f}, false);
 	}
 	ImGui::End();
 }
@@ -1099,6 +1105,10 @@ void Editor::DrawElementList(std::vector<Unique<UIElement>>& elements) {
 	if (ImGui::Button("Add Text")) {
 		added = std::make_unique<UIText>();
 	}
+	ImGui::SameLine();
+	if (ImGui::Button("Add Button")) {
+		added = std::make_unique<UIButton>();
+	}
 	size_t removed = NONE;
 	size_t moved   = NONE;
 	size_t movedTo = NONE;  // it is put in front of this one
@@ -1173,8 +1183,9 @@ void Editor::DrawElementList(std::vector<Unique<UIElement>>& elements) {
 
 // Returns false when the element should be removed.
 bool Editor::DrawElement(UIElement& element) {
-	auto* image = dynamic_cast<UIImage*>(&element);
-	auto* text  = dynamic_cast<UIText*>(&element);
+	auto* image  = dynamic_cast<UIImage*>(&element);
+	auto* text   = dynamic_cast<UIText*>(&element);
+	auto* button = dynamic_cast<UIButton*>(&element);
 
 	char buffer[256]{};
 	strncpy_s(buffer, sizeof(buffer), element.name.c_str(), _TRUNCATE);
@@ -1194,7 +1205,15 @@ bool Editor::DrawElement(UIElement& element) {
 	ImGui::DragFloat2("Position", glm::value_ptr(element.position), 1.0f, 0.0f, 0.0f, "%g");
 	ImGui::DragFloat2("Size", glm::value_ptr(element.size), 1.0f, 0.0f, 16384.0f, "%g", ImGuiSliderFlags_AlwaysClamp);
 	ImGui::ColorEdit4("Color", glm::value_ptr(element.color));
-	if (image) {
+	if (button) {
+		ImGui::Checkbox("Interactable", &button->isInteractable);
+		ImGui::ColorEdit4("Hover", glm::value_ptr(button->hoverColor));
+		ImGui::SetItemTooltip("These are multiplied with Color");
+		ImGui::ColorEdit4("Pressed", glm::value_ptr(button->pressedColor));
+		ImGui::ColorEdit4("Disabled", glm::value_ptr(button->disabledColor));
+	} else if (image) {
+		ImGui::Checkbox("Blocks Buttons", &image->blocksButtons);
+		ImGui::SetItemTooltip("Buttons behind it cannot be clicked through it");
 		ImGui::SliderFloat("Fill", &image->fillAmount, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
 	}
 

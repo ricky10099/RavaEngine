@@ -6,6 +6,7 @@
 #include "Rava/Vulkan/Descriptor.h"
 #include "Rava/Vulkan/RenderSystem/UIRenderSystem.h"
 #include "Rava/Scene/Components.h"
+#include "Rava/UI/UISystem.h"
 #include "Rava/UI/UITexture.h"
 
 namespace Vulkan {
@@ -63,16 +64,10 @@ void UIRenderSystem::CreatePipeline(VkRenderPass renderPass) {
 }
 
 void UIRenderSystem::Render(FrameInfo& frameInfo, entt::registry& registry, const VkExtent2D& screen) {
-	std::vector<const Rava::Component::Canvas*> canvases;
-	for (auto [entity, canvas] : registry.view<Rava::Component::Canvas>().each()) {
-		if (canvas.enable && !canvas.elements.empty()) {
-			canvases.push_back(&canvas);
-		}
-	}
+	const auto canvases = Rava::UISystem::GetCanvases(registry);
 	if (canvases.empty()) {
 		return;
 	}
-	std::ranges::stable_sort(canvases, {}, [](const auto* canvas) { return canvas->order; });
 
 	const glm::vec2 screenSize{screen.width, screen.height};
 	// all glyphs have to be in the atlas before the first one is drawn
@@ -100,7 +95,7 @@ void UIRenderSystem::Render(FrameInfo& frameInfo, entt::registry& registry, cons
 }
 
 void UIRenderSystem::PrepareTexts(
-	const std::vector<const Rava::Component::Canvas*>& canvases, const glm::vec2& screenSize
+	const std::vector<Rava::Component::Canvas*>& canvases, const glm::vec2& screenSize
 ) {
 	constexpr float MAX_GLYPH_HEIGHT = 256.0f;  // larger ones are made in this size and enlarged
 
@@ -177,7 +172,7 @@ void UIRenderSystem::DrawImage(
 		image.texture ? *image.texture : *m_whiteTexture,
 		{min.x, min.y, glm::mix(min.x, max.x, fillAmount), max.y},
 		{0.0f, 0.0f, fillAmount, 1.0f},
-		image.color
+		image.GetDrawColor()
 	);
 }
 

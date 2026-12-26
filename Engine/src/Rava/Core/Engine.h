@@ -7,6 +7,7 @@
 #include "Rava/Scene/Scene.h"
 #include "Rava/Core/Timestep.h"
 #include "Rava/Physics/PhysicsSystem.h"
+#include "Rava/UI/UISystem.h"
 
 namespace Rava {
 class Camera;
@@ -38,6 +39,12 @@ class Engine {
 	void SetExposure(float exposure) { m_exposure = exposure; }
 	float GetAspectRatio() const { return m_renderer.GetAspectRatio(); }
 	void SetViewportSize(u32 width, u32 height) { m_renderer.SetViewportSize(width, height); }
+	// where the scene is in the window, only with a layer
+	void SetViewportMouse(const glm::vec2& viewportPosition, bool isMouseOver) {
+		m_viewportPosition    = viewportPosition;
+		m_isMouseOverViewport = isMouseOver;
+	}
+	const UISystem& GetUISystem() const { return m_uiSystem; }
 	const Window& GetWindow() const { return m_ravaWindow; }
 	GLFWwindow* GetGLFWWindow() { return m_ravaWindow.GetGLFWwindow(); }
 	u32 GetCurrentFrameIndex() { return m_renderer.GetFrameIndex(); }
@@ -53,10 +60,14 @@ class Engine {
 	Unique<Vulkan::Context> m_context;  // destroyed after everything below that uses it
 	Vulkan::Renderer m_renderer{&m_ravaWindow};
 	PhysicsSystem m_physicsSystem;
+	UISystem m_uiSystem;
 	Unique<Scene> m_currentScene = nullptr;
 	Unique<EngineLayer> m_layer  = nullptr;
 	bool m_isPlaying             = true;
 	std::string m_playText;
+
+	glm::vec2 m_viewportPosition{0.0f};
+	bool m_isMouseOverViewport = false;
 
 	float m_gamma    = 2.0f;
 	float m_exposure = 1.0f;
@@ -75,6 +86,7 @@ class Engine {
 
    private:
 	void UpdateTitleFPS(std::chrono::steady_clock::time_point newTime);
+	void UpdateUI();
 	void UpdatePhysics();
 	void UpdateSceneAndEntities();
 	void UpdateSceneCamera();

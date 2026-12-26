@@ -34,10 +34,42 @@ struct UIImage : UIElement {
 	std::string filePath;       // empty for a rectangle in one color
 	Shared<UITexture> texture;  // nullptr without a file, or when it could not be loaded
 	float fillAmount = 1.0f;    // from 0 to 1, how much is shown from the left, such as for an HP bar
+	bool blocksButtons = true;  // buttons behind it cannot be clicked through it
 
 	UIImage() { name = "Image"; }
 
 	void SetFile(const std::string& path);
+	virtual glm::vec4 GetDrawColor() const { return color; }
+};
+
+// An image that can be clicked while the scene is playing. A click is when the left mouse button
+// goes down and up on the same button.
+struct UIButton : UIImage {
+	bool isInteractable = true;     // otherwise it is shown with disabledColor and cannot be clicked
+	std::function<void()> onClick;  // set it in Init, it is not saved with the scene
+
+	// multiplied with color
+	glm::vec4 hoverColor{0.85f, 0.85f, 0.85f, 1.0f};
+	glm::vec4 pressedColor{0.65f, 0.65f, 0.65f, 1.0f};
+	glm::vec4 disabledColor{0.5f, 0.5f, 0.5f, 0.5f};
+
+	// changed by UISystem every frame
+	bool isHovered = false;
+	bool isPressed = false;  // since the mouse button went down on it
+	bool isClicked = false;  // only in one frame
+
+	UIButton() {
+		name  = "Button";
+		size  = {300.0f, 80.0f};
+		color = {0.2f, 0.45f, 0.8f, 1.0f};
+	}
+
+	glm::vec4 GetDrawColor() const override {
+		if (!isInteractable) {
+			return color * disabledColor;
+		}
+		return isHovered ? color * (isPressed ? pressedColor : hoverColor) : color;
+	}
 };
 
 struct UIText : UIElement {

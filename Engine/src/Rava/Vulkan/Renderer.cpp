@@ -472,9 +472,7 @@ void Renderer::RenderOverlay(entt::registry& registry, const OverlaySetting& set
 
 void Renderer::RenderUI(entt::registry& registry) {
 	if (m_currentCommandBuffer) {
-		m_uiRenderSystem->Render(
-			m_frameInfo, registry, m_viewportImage ? m_viewportImage->GetExtent() : m_swapChain->GetSwapChainExtent()
-		);
+		m_uiRenderSystem->Render(m_frameInfo, registry, GetSceneExtent());
 	}
 }
 

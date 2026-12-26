@@ -37,7 +37,7 @@ class UIRenderSystem {
 		float glyphScale = 1.0f;  // from there to the screen
 	};
 
-	void PrepareTexts(const std::vector<const Rava::Component::Canvas*>& canvases, const glm::vec2& screenSize);
+	void PrepareTexts(const std::vector<Rava::Component::Canvas*>& canvases, const glm::vec2& screenSize);
 	bool AddGlyphs();
 
 	// scale is from the canvas to pixels of the screen

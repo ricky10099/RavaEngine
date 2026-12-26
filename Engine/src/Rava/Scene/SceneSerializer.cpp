@@ -122,11 +122,12 @@ Json ToJson(const Component::RigidBody& rigidBody) {
 }
 
 Json ToJson(const UIElement& element) {
-	auto* image = dynamic_cast<const UIImage*>(&element);
-	auto* text  = dynamic_cast<const UIText*>(&element);
+	auto* image  = dynamic_cast<const UIImage*>(&element);
+	auto* text   = dynamic_cast<const UIText*>(&element);
+	auto* button = dynamic_cast<const UIButton*>(&element);
 
 	Json json;
-	json["type"]     = text ? "Text" : "Image";
+	json["type"]     = button ? "Button" : text ? "Text" : "Image";
 	json["name"]     = element.name;
 	json["enable"]   = element.enable;
 	json["anchor"]   = ToJson(element.anchor);
@@ -136,6 +137,15 @@ Json ToJson(const UIElement& element) {
 	if (image) {
 		json["file"]       = image->filePath;
 		json["fillAmount"] = image->fillAmount;
+	}
+	if (image && !button) {
+		json["blocksButtons"] = image->blocksButtons;
+	}
+	if (button) {
+		json["interactable"]  = button->isInteractable;
+		json["hoverColor"]    = ToJson(button->hoverColor);
+		json["pressedColor"]  = ToJson(button->pressedColor);
+		json["disabledColor"] = ToJson(button->disabledColor);
 	}
 	if (text) {
 		json["text"]      = text->text;
@@ -344,9 +354,20 @@ Unique<UIElement> LoadUIElement(const Json& json) {
 
 	Unique<UIElement> element;
 	std::string filePath;
-	if (type == "Image") {
-		auto image = std::make_unique<UIImage>();
+	if (type == "Image" || type == "Button") {
+		Unique<UIImage> image;
+		if (type == "Button") {
+			auto button = std::make_unique<UIButton>();
+			Read(json, "interactable", button->isInteractable);
+			Read(json, "hoverColor", button->hoverColor);
+			Read(json, "pressedColor", button->pressedColor);
+			Read(json, "disabledColor", button->disabledColor);
+			image = std::move(button);
+		} else {
+			image = std::make_unique<UIImage>();
+		}
 		Read(json, "fillAmount", image->fillAmount);
+		Read(json, "blocksButtons", image->blocksButtons);
 		Read(json, "file", filePath);
 		image->SetFile(filePath);
 		element = std::move(image);

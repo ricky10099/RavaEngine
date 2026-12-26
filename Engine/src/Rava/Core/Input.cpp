@@ -7,6 +7,15 @@ std::unordered_map<int, bool> Input::m_keyProcessed;
 std::unordered_map<int, u32> Input::m_keyHoldFrames;
 std::unordered_map<int, bool> Input::m_mouseProcessed;
 std::unordered_map<int, u32> Input::m_mouseHoldFrames;
+std::unordered_map<int, bool> Input::m_mouseUsed;
+
+int Input::GetMouseButtonState(MouseButton button) {
+	auto mouseButton = static_cast<int>(button);
+	if (m_mouseUsed[mouseButton]) {
+		return GLFW_RELEASE;
+	}
+	return glfwGetMouseButton(Rava::Engine::s_Instance->GetGLFWWindow(), mouseButton);
+}
 
 bool Input::IsKeyPressing(KeyCode key) {
 	auto* window = static_cast<GLFWwindow*>(Rava::Engine::s_Instance->GetGLFWWindow());
@@ -55,15 +64,13 @@ bool Input::IsKeyUp(KeyCode key) {
 }
 
 bool Input::IsMouseButtonPressing(MouseButton button) {
-	auto* window = static_cast<GLFWwindow*>(Rava::Engine::s_Instance->GetGLFWWindow());
-	auto state   = glfwGetMouseButton(window, static_cast<int>(button));
+	auto state = GetMouseButtonState(button);
 	return state == GLFW_PRESS;
 }
 
 bool Input::IsMouseButtonPressed(MouseButton button) {
-	auto* window     = static_cast<GLFWwindow*>(Rava::Engine::s_Instance->GetGLFWWindow());
 	auto mouseButton = static_cast<int>(button);
-	auto state       = glfwGetMouseButton(window, mouseButton);
+	auto state       = GetMouseButtonState(button);
 
 	if (state == GLFW_PRESS && !m_mouseProcessed[mouseButton]) {
 		m_mouseProcessed[mouseButton] = true;
@@ -78,9 +85,8 @@ bool Input::IsMouseButtonPressed(MouseButton button) {
 }
 
 bool Input::IsMouseButtonRepeat(MouseButton button, u32 frameCount) {
-	auto* window     = static_cast<GLFWwindow*>(Rava::Engine::s_Instance->GetGLFWWindow());
 	auto mouseButton = static_cast<int>(button);
-	auto state       = glfwGetMouseButton(window, mouseButton);
+	auto state       = GetMouseButtonState(button);
 
 	if (state == GLFW_PRESS) {
 		m_mouseHoldFrames[mouseButton]++;
@@ -95,8 +101,7 @@ bool Input::IsMouseButtonRepeat(MouseButton button, u32 frameCount) {
 }
 
 bool Input::IsMouseButtonUp(MouseButton button) {
-	auto* window = static_cast<GLFWwindow*>(Rava::Engine::s_Instance->GetGLFWWindow());
-	auto state   = glfwGetMouseButton(window, static_cast<int>(button));
+	auto state = GetMouseButtonState(button);
 	return state == GLFW_RELEASE;
 }
 

@@ -176,7 +176,7 @@ struct Canvas {
 	// The UI is made for this size of the screen, and scaled to fit in other ones.
 	glm::vec2 referenceResolution{1920.0f, 1080.0f};
 	int order = 0;                            // canvases with a higher one are in front of the others
-	std::vector<Unique<UIElement>> elements;  // images and texts, the first one is in front
+	std::vector<Unique<UIElement>> elements;  // images, texts and buttons, the first one is in front
 
 	// Only move it. A vector of Unique says that it can be copied, which EnTT would try.
 	Canvas()                             = default;
@@ -186,6 +186,7 @@ struct Canvas {
 	// The pointer can be used until the element is removed. nullptr when there is none of that name.
 	UIImage* FindImage(std::string_view name) const { return Find<UIImage>(name); }
 	UIText* FindText(std::string_view name) const { return Find<UIText>(name); }
+	UIButton* FindButton(std::string_view name) const { return Find<UIButton>(name); }
 
 	template <typename T>
 	T* Find(std::string_view name) const {

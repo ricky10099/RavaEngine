@@ -63,6 +63,9 @@ class Renderer {
 	float GetAspectRatio() const {
 		return m_viewportImage ? m_viewportImage->ExtentAspectRatio() : m_swapChain->ExtentAspectRatio();
 	}
+	VkExtent2D GetSceneExtent() const {
+		return m_viewportImage ? m_viewportImage->GetExtent() : m_swapChain->GetSwapChainExtent();
+	}
 	u32 GetContextWidth() const { return m_swapChain->Width(); }
 	u32 GetContextHeight() const { return m_swapChain->Height(); }
 	bool FrameInProgress() const { return m_frameInProgress; }

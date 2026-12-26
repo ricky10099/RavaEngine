@@ -1,6 +1,7 @@
 #include "ravapch.h"
 
 #include "Rava/Core/Engine.h"
+#include "Rava/Core/Input.h"
 #include "Rava/Resources/Texture.h"
 #include "Rava/Scene/Camera.h"
 #include "Rava/Scene/Entity.h"
@@ -39,6 +40,7 @@ void Engine::Run() {
 		m_timeLastFrame = newTime;
 
 		if (m_isPlaying) {
+			UpdateUI();  // first, because a click can load another scene and the game should not get the same click
 			UpdatePhysics();
 			UpdateSceneCamera();
 			UpdateSceneAndEntities();
@@ -118,6 +120,7 @@ void Engine::Play() {
 
 void Engine::Stop() {
 	m_isPlaying = false;
+	m_uiSystem.Stop();
 	m_physicsSystem.Pause();
 	m_physicsSystem.DisconnectPVD();
 	vkDeviceWaitIdle(VKContext->GetLogicalDevice());
@@ -146,6 +149,23 @@ void Engine::UpdateTitleFPS(std::chrono::steady_clock::time_point newTime) {
 		m_frameCount        = 0;
 		m_fpsLastUpdateTime = newTime;
 	}
+}
+
+void Engine::UpdateUI() {
+	bool isMouseOver = m_isMouseOverViewport;
+	if (!m_layer) {
+		isMouseOver = glfwGetWindowAttrib(GetGLFWWindow(), GLFW_HOVERED) == GLFW_TRUE;
+	}
+	// the mouse has no place on the screen while the cursor is hidden and locked, such as for looking around
+	isMouseOver &= glfwGetInputMode(GetGLFWWindow(), GLFW_CURSOR) != GLFW_CURSOR_DISABLED;
+
+	const VkExtent2D extent = m_renderer.GetSceneExtent();
+	m_uiSystem.Update(
+		m_currentScene->GetRegistry(),
+		{extent.width, extent.height},
+		Input::GetMousePosition() - m_viewportPosition,
+		isMouseOver
+	);
 }
 
 void Engine::UpdatePhysics() {
