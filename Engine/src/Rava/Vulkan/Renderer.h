@@ -8,6 +8,8 @@
 #include "Rava/Vulkan/RenderSystem/LightRenderSystem.h"
 #include "Rava/Vulkan/RenderSystem/ModelRenderSystem.h"
 #include "Rava/Vulkan/RenderSystem/ModelAnimationSystem.h"
+#include "Rava/Vulkan/RenderSystem/WireframeRenderSystem.h"
+#include "Rava/Vulkan/RenderSystem/GridRenderSystem.h"
 #include "Rava/Vulkan/Buffer.h"
 #include "Rava/Scene/Camera.h"
 #include "Rava/Core/EngineLayer.h"
@@ -15,6 +17,13 @@
 
 
 namespace Vulkan {
+// Drawn on top of the scene to help editing it, so all of it is off in the game.
+struct OverlaySetting {
+	bool showGrid     = false;
+	bool showCollider = false;
+	bool showBone     = false;
+};
+
 class Renderer {
    public:
 	static std::unique_ptr<DescriptorPool> s_descriptorPool;
@@ -39,6 +48,7 @@ class Renderer {
 	void RenderpassEntities(entt::registry& registry, Rava::Camera& camera);
 	void RenderEntities(Rava::Scene* scene);
 	void RenderEnv(entt::registry& registry);
+	void RenderOverlay(entt::registry& registry, const OverlaySetting& setting);
 	void RenderpassGUI();
 	void EndScene();
 
@@ -64,6 +74,8 @@ class Renderer {
 	std::unique_ptr<ModelRenderSystem> m_modelRenderSystem;
 	std::unique_ptr<ModelAnimationSystem> m_modelAnimationSystem;
 	std::unique_ptr<LightRenderSystem> m_lightRenderSystem;
+	std::unique_ptr<WireframeRenderSystem> m_wireframeRenderSystem;
+	std::unique_ptr<GridRenderSystem> m_gridRenderSystem;
 
 	std::vector<VkCommandBuffer> m_commandBuffers;
 	VkCommandBuffer m_currentCommandBuffer = VK_NULL_HANDLE;

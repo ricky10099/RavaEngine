@@ -294,7 +294,9 @@ void ModelLoader::LoadMesh(const ufbx_node* fbxNode, const u32 partIndex, Mesh& 
 		const ufbx_matrix modelToGeometry = ufbx_matrix_invert(&positionMatrix);
 		for (const ufbx_skin_cluster* cluster : fbxSkin->clusters) {
 			const ufbx_matrix modelToBone = ufbx_matrix_mul(&cluster->geometry_to_bone, &modelToGeometry);
-			skeleton->bones[cluster->bone_node->typed_id].offsetMatrix = ufbxToglm(modelToBone);
+			Bone& bone                   = skeleton->bones[cluster->bone_node->typed_id];
+			bone.offsetMatrix            = ufbxToglm(modelToBone);
+			bone.isBone                  = true;  // any node can move a skin
 		}
 	}
 

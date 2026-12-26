@@ -141,6 +141,8 @@ struct RigidBody {
 	bool isDynamic                           = false;
 	float density                            = 0.0f;  // 0 keeps the default mass of PhysX, which is 1
 
+	std::vector<glm::vec3> colliderLines;  // to draw the actor, empty until it is drawn
+
 	RigidBody() = delete;
 	NO_COPY(RigidBody)
 	RigidBody(

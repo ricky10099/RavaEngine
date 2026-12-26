@@ -143,6 +143,9 @@ void Renderer::Init() {
 		std::make_unique<ModelAnimationSystem>(m_renderPass->Get3DRenderPass(), descriptorSetLayoutsAnimation);
 	m_lightRenderSystem =
 		std::make_unique<LightRenderSystem>(m_renderPass->Get3DRenderPass(), m_globalDescriptorSetLayout);
+	m_wireframeRenderSystem =
+		std::make_unique<WireframeRenderSystem>(m_renderPass->Get3DRenderPass(), m_globalDescriptorSetLayout);
+	m_gridRenderSystem = std::make_unique<GridRenderSystem>(m_renderPass->Get3DRenderPass(), m_globalDescriptorSetLayout);
 }
 
 void Renderer::AttachLayer(Rava::EngineLayer* layer) {
@@ -450,6 +453,17 @@ void Renderer::RenderEntities(Rava::Scene* scene) {
 void Renderer::RenderEnv(entt::registry& registry) {
 	if (m_currentCommandBuffer) {
 		m_lightRenderSystem->Render(m_frameInfo, registry);
+	}
+}
+
+void Renderer::RenderOverlay(entt::registry& registry, const OverlaySetting& setting) {
+	if (m_currentCommandBuffer) {
+		if (setting.showGrid) {
+			m_gridRenderSystem->Render(m_frameInfo);
+		}
+		if (setting.showCollider || setting.showBone) {
+			m_wireframeRenderSystem->Render(m_frameInfo, registry, setting.showCollider, setting.showBone);
+		}
 	}
 }
 

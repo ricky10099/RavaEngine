@@ -191,9 +191,12 @@ void Editor::Organize(Scene* scene) {
 	if (ImGui::DragFloat("Exposure", &exposure, 0.1f, 0.0f, 10.0f)) {
 		m_engine.SetExposure(exposure);
 	}
+	ImGui::Checkbox("Show Collider", &m_engine.overlay.showCollider);
+	ImGui::Checkbox("Show Rigging Bone", &m_engine.overlay.showBone);
 	ImGui::End();
 
 	GizmoInputHandle();
+	m_engine.overlay.showGrid = m_state != EditorState::Run;  // Run looks like the game
 
 	//ImGui::ShowDemoWindow();
 }
@@ -211,7 +214,7 @@ void Editor::DrawDockSpace() {
 		ImGuiID center     = dockSpace;
 		ImGuiID right      = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.3f, nullptr, &center);
 		ImGuiID left       = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.27f, nullptr, &center);
-		ImGuiID bottomLeft = ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.25f, nullptr, &left);
+		ImGuiID bottomLeft = ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.33f, nullptr, &left);
 
 		ImGui::DockBuilderDockWindow("Viewport", center);
 		ImGui::DockBuilderDockWindow("Scene Hierarchy", left);

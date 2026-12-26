@@ -22,6 +22,7 @@ RigidBody::RigidBody(
 void RigidBody::CreateActor(Entity& entity) {
 	physx::PxTransform localTm(GetPose(*entity.GetComponent<Transform>()));
 	syncedPose = localTm;
+	colliderLines.clear();
 
 	if (isDynamic) {
 		actor           = WrapUnique(Engine::s_Instance->GetPhysicsSystem().GetPhysics().createRigidDynamic(localTm));

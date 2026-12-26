@@ -15,6 +15,7 @@ class Engine {
 	static Engine* s_Instance;
 	glm::vec4 clearColor = glm::vec4(0.1f, 0.1f, 0.1f, 0.0f);
 	u16 frameLimit       = 144;
+	Vulkan::OverlaySetting overlay;
 
    public:
 	Engine();

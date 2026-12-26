@@ -58,6 +58,7 @@ void ModelLoader::LoadSkeletons() {
 		ufbx_node* node = m_modelScene->nodes.data[nodeIndex];
 		Bone bone          = {};
 		bone.name          = node->name.data;
+		bone.isBone        = node->bone != nullptr;
 		bone.parentIndex             = node->parent ? static_cast<i32>(node->parent->typed_id) : -1;
 		bone.localTransform          = ufbxToglm(node->node_to_parent);
 		bone.globalTransform         = ufbxToglm(node->node_to_world);
