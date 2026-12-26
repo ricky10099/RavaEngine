@@ -7,6 +7,7 @@
 #include "Rava/Scene/Camera.h"
 #include "Rava/Physics/PhysicsSystem.h"
 #include "Rava/Scene/Entity.h"
+#include "Rava/UI/UIElement.h"
 
 namespace Rava::Component {
 struct Name {
@@ -166,6 +167,27 @@ struct RigidBody {
 			physx::PxRigidDynamic* rigidBody = reinterpret_cast<physx::PxRigidDynamic*>(actor.get());
 			physx::PxRigidBodyExt::updateMassAndInertia(*rigidBody, density);
 		}
+	}
+};
+
+// The UI of the game, on top of the scene. It does not use the Transform of the entity.
+struct Canvas {
+	bool enable = true;
+	// The UI is made for this size of the screen, and scaled to fit in other ones.
+	glm::vec2 referenceResolution{1920.0f, 1080.0f};
+	int order = 0;  // higher ones are in front
+	std::vector<UIImage> images;
+
+	// The pointer can be used until images are added or removed. nullptr when there is none of that name.
+	UIImage* FindImage(std::string_view name) {
+		auto image = std::find_if(images.begin(), images.end(), [&](const UIImage& image) { return image.name == name; });
+		return image == images.end() ? nullptr : &*image;
+	}
+
+	// from the units of the canvas to pixels of the screen
+	float GetScale(const glm::vec2& screenSize) const {
+		const glm::vec2 scale = screenSize / glm::max(referenceResolution, glm::vec2{1.0f});
+		return glm::min(scale.x, scale.y);
 	}
 };
 

@@ -8,7 +8,8 @@
 #include "Rava/Resources/Texture.h"
 
 namespace Rava {
-Texture::Texture(bool nearestFilter) {
+Texture::Texture(bool nearestFilter, VkSamplerAddressMode addressMode)
+	: m_addressMode{addressMode} {
 	nearestFilter ? m_minFilter = VK_FILTER_NEAREST : m_minFilter = VK_FILTER_LINEAR;
 	nearestFilter ? m_magFilter = VK_FILTER_NEAREST : m_magFilter = VK_FILTER_LINEAR;
 	m_minFilterMip = VK_FILTER_LINEAR;
@@ -135,9 +136,9 @@ bool Texture::Create() {
 	samplerCreateInfo.sType            = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
 	samplerCreateInfo.magFilter        = m_magFilter;
 	samplerCreateInfo.minFilter        = m_minFilter;
-	samplerCreateInfo.addressModeU     = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-	samplerCreateInfo.addressModeV     = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-	samplerCreateInfo.addressModeW     = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+	samplerCreateInfo.addressModeU     = m_addressMode;
+	samplerCreateInfo.addressModeV     = m_addressMode;
+	samplerCreateInfo.addressModeW     = m_addressMode;
 	samplerCreateInfo.compareOp        = VK_COMPARE_OP_NEVER;
 	samplerCreateInfo.mipLodBias       = 0.0f;
 	samplerCreateInfo.mipmapMode       = VK_SAMPLER_MIPMAP_MODE_LINEAR;

@@ -27,6 +27,14 @@ const std::vector<std::pair<PhysicsSystem::ColliderType, std::string>> COLLIDER_
 };
 
 // ---------------------------------------- Save ----------------------------------------
+Json ToJson(const glm::vec2& vector) {
+	return Json::array({vector.x, vector.y});
+}
+
+Json ToJson(const glm::vec4& vector) {
+	return Json::array({vector.x, vector.y, vector.z, vector.w});
+}
+
 Json ToJson(const glm::vec3& vector) {
 	return Json::array({vector.x, vector.y, vector.z});
 }
@@ -112,6 +120,32 @@ Json ToJson(const Component::RigidBody& rigidBody) {
 	return json;
 }
 
+Json ToJson(const UIImage& image) {
+	Json json;
+	json["name"]       = image.name;
+	json["enable"]     = image.enable;
+	json["file"]       = image.filePath;
+	json["anchor"]     = ToJson(image.anchor);
+	json["position"]   = ToJson(image.position);
+	json["size"]       = ToJson(image.size);
+	json["color"]      = ToJson(image.color);
+	json["order"]      = image.order;
+	json["fillAmount"] = image.fillAmount;
+	return json;
+}
+
+Json ToJson(const Component::Canvas& canvas) {
+	Json json;
+	json["enable"]              = canvas.enable;
+	json["referenceResolution"] = ToJson(canvas.referenceResolution);
+	json["order"]               = canvas.order;
+	json["images"]              = Json::array();
+	for (auto& image : canvas.images) {
+		json["images"].push_back(ToJson(image));
+	}
+	return json;
+}
+
 template <typename T>
 void SaveComponent(Json& json, const std::string& name, Entity& entity) {
 	if (entity.HasComponent<T>()) {
@@ -150,6 +184,20 @@ template <typename T>
 void Read(const Json& json, const char* key, T& value) {
 	if (json.contains(key)) {
 		value = json.at(key).get<T>();
+	}
+}
+
+void Read(const Json& json, const char* key, glm::vec2& value) {
+	if (json.contains(key)) {
+		const Json& list = json.at(key);
+		value            = {list.at(0).get<f32>(), list.at(1).get<f32>()};
+	}
+}
+
+void Read(const Json& json, const char* key, glm::vec4& value) {
+	if (json.contains(key)) {
+		const Json& list = json.at(key);
+		value            = {list.at(0).get<f32>(), list.at(1).get<f32>(), list.at(2).get<f32>(), list.at(3).get<f32>()};
 	}
 }
 
@@ -278,6 +326,31 @@ void LoadRigidBody(const Json& json, Entity& entity) {
 	rigidBody->UpdateMassAndInertia(density);
 }
 
+void LoadCanvas(const Json& json, Entity& entity) {
+	auto* canvas = entity.AddComponent<Component::Canvas>();
+	Read(json, "enable", canvas->enable);
+	Read(json, "referenceResolution", canvas->referenceResolution);
+	Read(json, "order", canvas->order);
+	if (!json.contains("images")) {
+		return;
+	}
+	for (auto& imageJson : json.at("images")) {
+		UIImage& image = canvas->images.emplace_back();
+		Read(imageJson, "name", image.name);
+		Read(imageJson, "enable", image.enable);
+		Read(imageJson, "anchor", image.anchor);
+		Read(imageJson, "position", image.position);
+		Read(imageJson, "size", image.size);
+		Read(imageJson, "color", image.color);
+		Read(imageJson, "order", image.order);
+		Read(imageJson, "fillAmount", image.fillAmount);
+
+		std::string filePath;
+		Read(imageJson, "file", filePath);
+		image.SetFile(filePath);
+	}
+}
+
 struct ComponentLoader {
 	std::string name;
 	void (*load)(const Json& json, Entity& entity);
@@ -297,6 +370,7 @@ const std::vector<ComponentLoader> COMPONENT_LOADERS{
 	{"PointLight", LoadPointLight},
 	{"DirectionalLight", LoadDirectionalLight},
 	{"RigidBody", LoadRigidBody},
+	{"Canvas", LoadCanvas},
 };
 
 void LoadEntity(const Json& json, Scene& scene) {
@@ -357,6 +431,7 @@ std::string SceneSerializer::ToText(Scene& scene) {
 		SaveComponent<Component::PointLight>(components, "PointLight", *entity);
 		SaveComponent<Component::DirectionalLight>(components, "DirectionalLight", *entity);
 		SaveComponent<Component::RigidBody>(components, "RigidBody", *entity);
+		SaveComponent<Component::Canvas>(components, "Canvas", *entity);
 		entityJson["components"] = std::move(components);
 
 		json["entities"].push_back(std::move(entityJson));

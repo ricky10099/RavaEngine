@@ -57,6 +57,7 @@ void Engine::Run() {
 		m_renderer.RenderEntities(m_currentScene.get());
 		m_renderer.RenderEnv(m_currentScene->GetRegistry());
 		m_renderer.RenderOverlay(m_currentScene->GetRegistry(), overlay);
+		m_renderer.RenderUI(m_currentScene->GetRegistry());
 
 		m_renderer.RenderpassGUI();
 		m_renderer.EndScene();

@@ -10,6 +10,7 @@
 #include "Rava/Vulkan/RenderSystem/ModelAnimationSystem.h"
 #include "Rava/Vulkan/RenderSystem/WireframeRenderSystem.h"
 #include "Rava/Vulkan/RenderSystem/GridRenderSystem.h"
+#include "Rava/Vulkan/RenderSystem/UIRenderSystem.h"
 #include "Rava/Vulkan/Buffer.h"
 #include "Rava/Scene/Camera.h"
 #include "Rava/Core/EngineLayer.h"
@@ -49,6 +50,7 @@ class Renderer {
 	void RenderEntities(Rava::Scene* scene);
 	void RenderEnv(entt::registry& registry);
 	void RenderOverlay(entt::registry& registry, const OverlaySetting& setting);
+	void RenderUI(entt::registry& registry);  // of the game, RenderpassGUI is for the layer
 	void RenderpassGUI();
 	void EndScene();
 
@@ -76,6 +78,7 @@ class Renderer {
 	std::unique_ptr<LightRenderSystem> m_lightRenderSystem;
 	std::unique_ptr<WireframeRenderSystem> m_wireframeRenderSystem;
 	std::unique_ptr<GridRenderSystem> m_gridRenderSystem;
+	std::unique_ptr<UIRenderSystem> m_uiRenderSystem;
 
 	std::vector<VkCommandBuffer> m_commandBuffers;
 	VkCommandBuffer m_currentCommandBuffer = VK_NULL_HANDLE;

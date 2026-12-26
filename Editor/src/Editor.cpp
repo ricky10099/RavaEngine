@@ -18,6 +18,7 @@
 #include "Rava/Scene/Camera.h"
 #include "Rava/Core/Input.h"
 #include "Rava/Core/Window.h"
+#include "Rava/UI/UITexture.h"
 
 namespace Rava {
 
@@ -927,6 +928,7 @@ void Editor::DrawComponents(Shared<Entity> entity) {
 		DisplayAddComponentEntry<Component::Camera>("Camera");
 		DisplayAddComponentEntry<Component::PointLight>("Point Light");
 		DisplayAddComponentEntry<Component::DirectionalLight>("Directional Light");
+		DisplayAddComponentEntry<Component::Canvas>("Canvas");
 		DisplayAddComponentFromFile<Component::Model>("Model");
 		DisplayAddComponentFromFile<Component::Animation>("Animation");
 		if (!entity->HasComponent<Component::RigidBody>() && ImGui::MenuItem("Rigid Body")) {
@@ -1061,6 +1063,115 @@ void Editor::DrawComponents(Shared<Entity> entity) {
 	});
 
 	DrawRigidBody(entity);
+	DrawCanvas(entity);
+}
+
+void Editor::DrawCanvas(Shared<Entity> entity) {
+	DrawComponent<Component::Canvas>("Canvas", entity, [](auto& component) {
+		ImGui::Checkbox("Enable", &component->enable);
+		ImGui::DragFloat2(
+			"Reference",
+			glm::value_ptr(component->referenceResolution),
+			1.0f,
+			1.0f,
+			16384.0f,
+			"%.0f",
+			ImGuiSliderFlags_AlwaysClamp
+		);
+		ImGui::SetItemTooltip("The size of the screen that the UI is made for");
+		ImGui::InputInt("Order", &component->order);
+
+		auto& images = component->images;
+		for (size_t i = 0; i < images.size(); ++i) {
+			ImGui::PushID(static_cast<int>(i));
+			const bool isKept = DrawImage(images[i]);
+			ImGui::PopID();
+			if (!isKept) {
+				images.erase(images.begin() + i);
+				break;
+			}
+		}
+		if (ImGui::Button("Add Image")) {
+			images.emplace_back();
+		}
+	});
+}
+
+// Returns false when the image should be removed.
+bool Editor::DrawImage(UIImage& image) {
+	static const std::pair<const char*, glm::vec2> anchors[] = {
+		{    "Top Left", {0.0f, 0.0f}},
+		{         "Top", {0.5f, 0.0f}},
+		{   "Top Right", {1.0f, 0.0f}},
+		{        "Left", {0.0f, 0.5f}},
+		{      "Center", {0.5f, 0.5f}},
+		{       "Right", {1.0f, 0.5f}},
+		{ "Bottom Left", {0.0f, 1.0f}},
+		{      "Bottom", {0.5f, 1.0f}},
+		{"Bottom Right", {1.0f, 1.0f}},
+	};
+
+	// the part after ### is the id, so that the node stays open while the name is changed
+	if (!ImGui::TreeNodeEx((image.name + "###Image").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
+		return true;
+	}
+
+	char buffer[256]{};
+	strncpy_s(buffer, sizeof(buffer), image.name.c_str(), _TRUNCATE);
+	if (ImGui::InputText("Name", buffer, sizeof(buffer))) {
+		image.name = buffer;
+	}
+	ImGui::Checkbox("Enable", &image.enable);
+
+	if (ImGui::Button("Picture...")) {
+		std::string filePath;
+		if (OpenFileDialog(filePath) && !filePath.empty()) {
+			image.SetFile(ToRelativePath(filePath));
+			if (image.texture) {
+				image.size = image.texture->GetSize();
+			}
+		}
+	}
+	ImGui::SameLine();
+	if (image.filePath.empty()) {
+		ImGui::TextDisabled("None");
+	} else {
+		if (ImGui::Button("Clear")) {
+			image.SetFile("");
+		}
+		ImGui::SameLine();
+		const std::string fileName = PathToUtf8(Utf8ToPath(image.filePath).filename());
+		if (image.texture) {
+			ImGui::TextUnformatted(fileName.c_str());
+		} else {
+			ImGui::TextDisabled("%s (not found)", fileName.c_str());
+		}
+		ImGui::SetItemTooltip("%s", image.filePath.c_str());
+	}
+
+	const char* anchorName = "Custom";
+	for (auto& [name, anchor] : anchors) {
+		if (image.anchor == anchor) {
+			anchorName = name;
+		}
+	}
+	if (ImGui::BeginCombo("Anchor", anchorName)) {
+		for (auto& [name, anchor] : anchors) {
+			if (ImGui::Selectable(name, image.anchor == anchor)) {
+				image.anchor = anchor;
+			}
+		}
+		ImGui::EndCombo();
+	}
+	ImGui::DragFloat2("Position", glm::value_ptr(image.position), 1.0f, 0.0f, 0.0f, "%g");
+	ImGui::DragFloat2("Size", glm::value_ptr(image.size), 1.0f, 0.0f, 16384.0f, "%g", ImGuiSliderFlags_AlwaysClamp);
+	ImGui::ColorEdit4("Color", glm::value_ptr(image.color));
+	ImGui::SliderFloat("Fill", &image.fillAmount, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+	ImGui::InputInt("Order", &image.order);
+
+	const bool isRemoved = ImGui::Button("Remove Image");
+	ImGui::TreePop();
+	return !isRemoved;
 }
 
 void Editor::DrawRigidBody(Shared<Entity> entity) {

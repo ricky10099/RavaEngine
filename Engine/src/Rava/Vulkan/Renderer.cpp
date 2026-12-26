@@ -25,6 +25,8 @@ Renderer::Renderer(Rava::Window* window)
 Renderer::~Renderer() {
 	FreeCommandBuffers();
 
+	m_uiRenderSystem.reset();  // it has a descriptor set of the pool
+
 	// release the globals while the context still exists
 	g_TextureAtlas.reset();
 	g_TextureFontAtlas.reset();
@@ -146,6 +148,7 @@ void Renderer::Init() {
 	m_wireframeRenderSystem =
 		std::make_unique<WireframeRenderSystem>(m_renderPass->Get3DRenderPass(), m_globalDescriptorSetLayout);
 	m_gridRenderSystem = std::make_unique<GridRenderSystem>(m_renderPass->Get3DRenderPass(), m_globalDescriptorSetLayout);
+	m_uiRenderSystem   = std::make_unique<UIRenderSystem>(m_renderPass->Get3DRenderPass());
 }
 
 void Renderer::AttachLayer(Rava::EngineLayer* layer) {
@@ -464,6 +467,14 @@ void Renderer::RenderOverlay(entt::registry& registry, const OverlaySetting& set
 		if (setting.showCollider || setting.showBone) {
 			m_wireframeRenderSystem->Render(m_frameInfo, registry, setting.showCollider, setting.showBone);
 		}
+	}
+}
+
+void Renderer::RenderUI(entt::registry& registry) {
+	if (m_currentCommandBuffer) {
+		m_uiRenderSystem->Render(
+			m_frameInfo, registry, m_viewportImage ? m_viewportImage->GetExtent() : m_swapChain->GetSwapChainExtent()
+		);
 	}
 }
 

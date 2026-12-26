@@ -6,6 +6,7 @@
 
 namespace Rava {
 class Engine;
+struct UIImage;
 class Editor : public EngineLayer {
    public:
 	Editor(Engine& engine);
@@ -91,6 +92,8 @@ class Editor : public EngineLayer {
 
 	void SetPlaying(EditorState state);
 	void DrawRigidBody(Shared<Entity> entity);
+	void DrawCanvas(Shared<Entity> entity);
+	static bool DrawImage(UIImage& image);
 	void EditorInputHandle();
 	void RunButton();
 	void UpdateEditorCamera();

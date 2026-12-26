@@ -7,7 +7,7 @@ class Texture {
 	static constexpr bool USE_UNORM = false;
 
    public:
-	Texture(bool nearestFilter = false);
+	Texture(bool nearestFilter = false, VkSamplerAddressMode addressMode = VK_SAMPLER_ADDRESS_MODE_REPEAT);
 	Texture(u32 id, int internalFormat, int dataFormat, int type);
 	~Texture();
 
@@ -40,6 +40,7 @@ class Texture {
 	VkFilter m_minFilter = VK_FILTER_NEAREST;
 	VkFilter m_magFilter = VK_FILTER_NEAREST;
 	VkFilter m_minFilterMip = VK_FILTER_LINEAR;
+	VkSamplerAddressMode m_addressMode = VK_SAMPLER_ADDRESS_MODE_REPEAT;
 	int m_type = 0;
 
 	VkFormat m_imageFormat{};
