@@ -66,7 +66,7 @@ class Editor : public EngineLayer {
 	bool m_isMovingCamera  = false;  // since the right button was pressed in the viewport
 
 	Shared<Entity> m_selectedEntity = nullptr;
-	int m_gizmoType                 = -1;
+	int m_gizmoType;
 
 	Camera m_editorCamera;
 	glm::vec3 m_editorCameraPosition   = {0.0f, 2.0f, 2.0f};
@@ -97,8 +97,11 @@ class Editor : public EngineLayer {
 	void GizmoInputHandle();
 	void DrawDockSpace();
 	void DrawViewport();
+	void DrawProperties();
 	void DrawSceneHierarchy(Scene* scene);
-	void DrawGizmo(const glm::vec2& position, const glm::vec2& size);
+	bool DrawGizmo(const glm::vec2& position, const glm::vec2& size);
+	void DrawGizmoButtons(const glm::vec2& position, const glm::vec2& size);
+	Shared<Entity> PickEntity(const glm::vec2& position, const glm::vec2& size);
 	bool DrawEntityNode(Scene* scene, const Shared<Entity>& entity, u32 index);
 	void DrawComponents(Shared<Entity> entity);
 	template <typename T>

@@ -15,6 +15,7 @@
 #include <utility>
 #include <algorithm>
 #include <functional>
+#include <optional>
 #include <chrono>
 using namespace std::literals::chrono_literals;
 #include <string>

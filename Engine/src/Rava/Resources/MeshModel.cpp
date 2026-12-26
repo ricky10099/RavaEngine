@@ -176,6 +176,78 @@ void MeshModel::BindDescriptors(const FrameInfo& frameInfo, const VkPipelineLayo
 	);
 }
 
+std::optional<float> MeshModel::Raycast(const glm::vec3& start, const glm::vec3& end, bool isAnimated) const {
+	std::vector<glm::vec3> positions(m_vertices.size());
+	Bounds bounds{glm::vec3{std::numeric_limits<float>::max()}, glm::vec3{std::numeric_limits<float>::lowest()}};
+	for (size_t i = 0; i < m_vertices.size(); ++i) {
+		positions[i] = isAnimated && m_skeleton ? GetAnimatedPosition(m_vertices[i]) : m_vertices[i].position;
+		bounds.lower = glm::min(bounds.lower, positions[i]);
+		bounds.upper = glm::max(bounds.upper, positions[i]);
+	}
+
+	// most models are missed, so check the box around the model before its triangles
+	const glm::vec3 direction = end - start;
+	float enter = 0.0f, leave = 1.0f;
+	for (int axis = 0; axis < 3; ++axis) {
+		if (direction[axis] == 0.0f) {
+			if (start[axis] < bounds.lower[axis] || start[axis] > bounds.upper[axis]) {
+				return std::nullopt;
+			}
+			continue;
+		}
+		const float side1 = (bounds.lower[axis] - start[axis]) / direction[axis];
+		const float side2 = (bounds.upper[axis] - start[axis]) / direction[axis];
+		enter             = glm::max(enter, glm::min(side1, side2));
+		leave             = glm::min(leave, glm::max(side1, side2));
+	}
+	constexpr float ROUNDING = 1e-5f;  // for a flat model
+	if (enter > leave + ROUNDING) {
+		return std::nullopt;
+	}
+
+	std::optional<float> nearest;
+	const size_t count = m_hasIndexBuffer ? m_indices.size() : m_vertices.size();
+	for (size_t i = 0; i + 2 < count; i += 3) {
+		const glm::vec3& corner1 = positions[m_hasIndexBuffer ? m_indices[i] : i];
+		const glm::vec3& corner2 = positions[m_hasIndexBuffer ? m_indices[i + 1] : i + 1];
+		const glm::vec3& corner3 = positions[m_hasIndexBuffer ? m_indices[i + 2] : i + 2];
+
+		// Moller-Trumbore, for both sides of the triangle
+		const glm::vec3 edge1 = corner2 - corner1;
+		const glm::vec3 edge2 = corner3 - corner1;
+		const glm::vec3 p     = glm::cross(direction, edge2);
+		const float inverse   = 1.0f / glm::dot(edge1, p);  // infinite when parallel, which fails the tests below
+		const glm::vec3 toRay = start - corner1;
+		const float u         = glm::dot(toRay, p) * inverse;
+		if (!(u >= 0.0f && u <= 1.0f)) {
+			continue;
+		}
+		const glm::vec3 q    = glm::cross(toRay, edge1);
+		const float v        = glm::dot(direction, q) * inverse;
+		const float fraction = glm::dot(edge2, q) * inverse;
+		if (v >= 0.0f && u + v <= 1.0f && fraction >= 0.0f && fraction <= nearest.value_or(1.0f)) {
+			nearest = fraction;
+		}
+	}
+	return nearest;
+}
+
+// the same as in ModelAnimation.vert.glsl
+glm::vec3 MeshModel::GetAnimatedPosition(const Vertex& vertex) const {
+	glm::vec4 position{0.0f};
+	for (int i = 0; i < MAX_JOINT_INFLUENCE; ++i) {
+		if (vertex.weights[i] == 0.0f) {
+			continue;
+		}
+		if (vertex.jointIds[i] >= MAX_JOINTS) {
+			return vertex.position;
+		}
+		position += m_skeleton->skeletonUbo.jointsMatrices[vertex.jointIds[i]] * glm::vec4(vertex.position, 1.0f)
+				  * vertex.weights[i];
+	}
+	return glm::vec3(position);
+}
+
 MeshModel::Bounds MeshModel::GetBounds() const {
 	glm::vec3 lower{std::numeric_limits<float>::max()};
 	glm::vec3 upper{std::numeric_limits<float>::lowest()};

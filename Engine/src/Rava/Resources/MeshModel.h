@@ -66,6 +66,10 @@ class MeshModel {
 	void Draw(const FrameInfo& frameInfo, const VkPipelineLayout& pipelineLayout);
 	void DrawMesh(const VkCommandBuffer& commandBuffer, const Mesh& mesh) const;
 
+	// The first triangle on the way from start to end, as a fraction of that way. Nothing when all are missed.
+	// Both are in the space of the model. isAnimated: with the vertices moved by the bones, as they are drawn.
+	std::optional<float> Raycast(const glm::vec3& start, const glm::vec3& end, bool isAnimated) const;
+
 	Bounds GetBounds() const;
 	float GetWidth() const;
 	const std::vector<Vertex> GetVertices() { return m_vertices; }
@@ -90,6 +94,8 @@ class MeshModel {
 	u32 m_indexCount;
 
    private:
+	glm::vec3 GetAnimatedPosition(const Vertex& vertex) const;
+
 	void CopyMeshes(const std::vector<Mesh>& meshes);
 
 	void CreateVertexBuffers(const std::vector<Vertex>& vertices);

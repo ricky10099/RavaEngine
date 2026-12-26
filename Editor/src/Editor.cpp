@@ -28,7 +28,8 @@ Editor* s_instance         = nullptr;  // for the callback of the window
 }  // namespace
 
 Editor::Editor(Engine& engine)
-	: m_engine(engine) {
+	: m_engine(engine)
+	, m_gizmoType(ImGuizmo::OPERATION::TRANSLATE) {
 	const Window& window = m_engine.GetWindow();
 	m_editorCamera.SetPerspectiveProjection(
 		glm::radians(50.f), static_cast<float>(window.Width()) / window.Height(), 0.1f, 100.f
@@ -178,8 +179,13 @@ void Editor::Organize(Scene* scene) {
 	DrawMenuBar(scene);
 	DrawDockSpace();
 	DrawFilePopups(scene);
-	DrawViewport();
+	// the code of the scene can destroy the selected entity while playing
+	if (m_selectedEntity && !scene->GetRegistry().valid(m_selectedEntity->GetEntityID())) {
+		m_selectedEntity = nullptr;
+	}
+	DrawProperties();  // before an entity can be selected, or a text that is typed here goes to the new one
 	DrawSceneHierarchy(scene);
+	DrawViewport();
 
 	ImGui::Begin("Render Setting");
 	ImGui::ColorEdit3("Clear Color", (float*)&m_engine.clearColor);
@@ -262,7 +268,14 @@ void Editor::DrawViewport() {
 
 		// the gizmo is for the editor camera
 		if (m_state != EditorState::Run) {
-			DrawGizmo({position.x, position.y}, size);
+			const bool isOverGizmo = DrawGizmo({position.x, position.y}, size);
+			DrawGizmoButtons({position.x, position.y}, size);
+
+			// the left button also moves the camera while the right one is held
+			if (m_viewportHovered && !isOverGizmo && !ImGui::IsAnyItemHovered() && !ImGui::IsMouseDown(ImGuiMouseButton_Right)
+				&& ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+				m_selectedEntity = PickEntity({position.x, position.y}, size);
+			}
 		}
 	}
 	ImGui::End();
@@ -308,7 +321,6 @@ void Editor::ViewportRecreated(VkImageView viewportImage) {
 
 void Editor::SceneLoaded() {
 	m_selectedEntity = nullptr;
-	m_gizmoType      = -1;
 	if (!m_isChangingPlay) {
 		m_savedText = SceneSerializer::ToText(*m_engine.GetCurrentScene());
 	}
@@ -507,7 +519,6 @@ void Editor::SetPlaying(EditorState state) {
 	// The scene is created again, so find the selected entity by its place in the list.
 	auto& entities       = m_engine.GetCurrentScene()->GetAllEntities();
 	size_t selectedIndex = std::find(entities.begin(), entities.end(), m_selectedEntity) - entities.begin();
-	int gizmoType        = m_gizmoType;
 
 	m_isChangingPlay = true;
 	m_state          = state;
@@ -522,7 +533,6 @@ void Editor::SetPlaying(EditorState state) {
 	auto& newEntities = m_engine.GetCurrentScene()->GetAllEntities();
 	if (selectedIndex < newEntities.size()) {
 		m_selectedEntity = newEntities[selectedIndex];
-		m_gizmoType      = gizmoType;
 	}
 }
 
@@ -643,6 +653,15 @@ void Editor::UpdateEditorCamera() {
 	m_editorCameraUp      = {0.0f, 1.0f, 0.0f};
 }
 
+void Editor::DrawProperties() {
+	ImGui::Begin("Properties");
+	if (m_selectedEntity) {
+		DrawComponents(m_selectedEntity);
+	}
+
+	ImGui::End();
+}
+
 void Editor::DrawSceneHierarchy(Scene* scene) {
 	ImGui::Begin("Scene Hierarchy");
 
@@ -683,16 +702,10 @@ void Editor::DrawSceneHierarchy(Scene* scene) {
 	}
 
 	ImGui::End();
-
-	ImGui::Begin("Properties");
-	if (m_selectedEntity) {
-		DrawComponents(m_selectedEntity);
-	}
-
-	ImGui::End();
 }
 
-void Editor::DrawGizmo(const glm::vec2& position, const glm::vec2& size) {
+// Returns whether the mouse is over the gizmo.
+bool Editor::DrawGizmo(const glm::vec2& position, const glm::vec2& size) {
 	ImGuizmo::SetOrthographic(false);
 	const auto& projectionMatrix = m_editorCamera.GetProjection();
 	auto& viewMatrix             = m_editorCamera.GetView();
@@ -735,7 +748,119 @@ void Editor::DrawGizmo(const glm::vec2& position, const glm::vec2& size) {
 			transform.SetRotation(rotationEuler);
 			transform.SetScale(scale);
 		}
+		return ImGuizmo::IsOver();
 	}
+	return false;
+}
+
+// At the top right of the viewport. They show the type of the gizmo, and W, E and R change it too.
+void Editor::DrawGizmoButtons(const glm::vec2& position, const glm::vec2& size) {
+	constexpr float BUTTON_SIZE = 30.0f;
+	constexpr float SPACING     = 4.0f;
+	constexpr float MARGIN      = 8.0f;
+
+	struct GizmoButton {
+		int type;
+		const char* name;
+		const char* tooltip;
+	};
+	constexpr GizmoButton BUTTONS[] = {
+		{ImGuizmo::OPERATION::TRANSLATE, "##Translate", "Translate (W)"},
+		{   ImGuizmo::OPERATION::ROTATE,    "##Rotate",    "Rotate (E)"},
+		{    ImGuizmo::OPERATION::SCALE,     "##Scale",     "Scale (R)"},
+	};
+	constexpr int COUNT = IM_ARRAYSIZE(BUTTONS);
+
+	ImDrawList* drawList = ImGui::GetWindowDrawList();
+	ImVec2 corner{position.x + size.x - MARGIN - COUNT * BUTTON_SIZE - (COUNT - 1) * SPACING, position.y + MARGIN};
+	for (const auto& [type, name, tooltip] : BUTTONS) {
+		const bool isSelected = m_gizmoType == type;
+		if (isSelected) {
+			const ImVec4 color = ImGui::GetStyleColorVec4(ImGuiCol_TabSelected);
+			ImGui::PushStyleColor(ImGuiCol_Button, color);
+			ImGui::PushStyleColor(ImGuiCol_ButtonHovered, color);
+			ImGui::PushStyleColor(ImGuiCol_ButtonActive, color);
+		}
+		ImGui::SetCursorScreenPos(corner);
+		if (ImGui::Button(name, ImVec2{BUTTON_SIZE, BUTTON_SIZE})) {
+			m_gizmoType = type;
+		}
+		if (isSelected) {
+			ImGui::PopStyleColor(3);
+		}
+		ImGui::SetItemTooltip("%s", tooltip);
+
+		// the icon, from the center of the button
+		const ImU32 white = ImGui::GetColorU32(ImGuiCol_Text);
+		const ImVec2 center{corner.x + BUTTON_SIZE / 2.0f, corner.y + BUTTON_SIZE / 2.0f};
+		const auto at = [&](float x, float y) { return ImVec2{center.x + x, center.y + y}; };
+		if (type == ImGuizmo::OPERATION::TRANSLATE) {
+			// arrows in four directions
+			drawList->AddLine(at(-8.0f, 0.0f), at(8.0f, 0.0f), white, 2.0f);
+			drawList->AddLine(at(0.0f, -8.0f), at(0.0f, 8.0f), white, 2.0f);
+			drawList->AddTriangleFilled(at(10.0f, 0.0f), at(6.0f, 4.0f), at(6.0f, -4.0f), white);
+			drawList->AddTriangleFilled(at(-10.0f, 0.0f), at(-6.0f, -4.0f), at(-6.0f, 4.0f), white);
+			drawList->AddTriangleFilled(at(0.0f, 10.0f), at(-4.0f, 6.0f), at(4.0f, 6.0f), white);
+			drawList->AddTriangleFilled(at(0.0f, -10.0f), at(4.0f, -6.0f), at(-4.0f, -6.0f), white);
+		} else if (type == ImGuizmo::OPERATION::ROTATE) {
+			// a circle that ends with an arrow at the right
+			drawList->PathArcTo(center, 7.5f, 0.0f, glm::radians(290.0f));
+			drawList->PathStroke(white, ImDrawFlags_None, 2.0f);
+			drawList->AddTriangleFilled(at(7.5f, -5.0f), at(12.0f, 1.0f), at(3.0f, 1.0f), white);
+		} else {
+			// a small box that grows to a big one
+			drawList->AddRect(at(-9.0f, -9.0f), at(9.0f, 9.0f), white, 0.0f, ImDrawFlags_None, 1.5f);
+			drawList->AddRectFilled(at(-9.0f, 1.0f), at(-1.0f, 9.0f), white);
+			drawList->AddLine(at(-1.0f, 1.0f), at(4.0f, -4.0f), white, 2.0f);
+			drawList->AddTriangleFilled(at(6.5f, -6.5f), at(6.5f, -0.5f), at(0.5f, -6.5f), white);
+		}
+		corner.x += BUTTON_SIZE + SPACING;
+	}
+}
+
+// The nearest entity under the mouse, nullptr when there is none. Entities that draw nothing cannot be picked.
+Shared<Entity> Editor::PickEntity(const glm::vec2& position, const glm::vec2& size) {
+	// what is under the mouse is a line from the near to the far side of what the camera sees
+	const ImVec2 mouse          = ImGui::GetMousePos();
+	const glm::vec2 clip        = {(mouse.x - position.x) / size.x * 2.0f - 1.0f, 1.0f - (mouse.y - position.y) / size.y * 2.0f};
+	const glm::mat4 clipToWorld = glm::inverse(m_editorCamera.GetProjection() * m_editorCamera.GetView());
+	glm::vec4 start             = clipToWorld * glm::vec4(clip, 0.0f, 1.0f);
+	glm::vec4 end               = clipToWorld * glm::vec4(clip, 1.0f, 1.0f);
+	start /= start.w;
+	end /= end.w;
+
+	Shared<Entity> nearestEntity;
+	float nearest       = 1.0f;
+	const auto checkHit = [&](const Shared<Entity>& entity, std::optional<float> hit) {
+		if (hit && *hit <= nearest) {
+			nearest       = *hit;
+			nearestEntity = entity;
+		}
+	};
+	for (const auto& entity : m_engine.GetCurrentScene()->GetAllEntities()) {
+		const auto& transform = *entity->GetComponent<Component::Transform>();
+		if (entity->HasComponent<Component::Model>()) {
+			const auto& mesh = *entity->GetComponent<Component::Model>();
+			if (mesh.model) {
+				const glm::mat4 worldToModel = glm::inverse(transform.GetTransform() * mesh.offset.GetTransform());
+				const bool isAnimated        = entity->HasComponent<Component::Animation>();
+				checkHit(
+					entity,
+					mesh.model->Raycast(glm::vec3(worldToModel * start), glm::vec3(worldToModel * end), isAnimated)
+				);
+			}
+		}
+		if (entity->HasComponent<Component::PointLight>()) {
+			// it is drawn as a circle that faces the camera
+			const glm::vec3 line = glm::vec3(end - start);
+			const float hit      = glm::dot(transform.position - glm::vec3(start), line) / glm::dot(line, line);
+			const float distance = glm::distance(glm::vec3(start) + line * hit, transform.position);
+			if (hit >= 0.0f && distance <= entity->GetComponent<Component::PointLight>()->radius) {
+				checkHit(entity, hit);
+			}
+		}
+	}
+	return nearestEntity;
 }
 
 bool Editor::DrawEntityNode(Scene* scene, const Shared<Entity>& entity, u32 index) {
