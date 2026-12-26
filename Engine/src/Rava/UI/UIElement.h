@@ -20,7 +20,6 @@ struct UIElement {
 	glm::vec2 position{0.0f, 0.0f};  // moves it away from the anchor
 	glm::vec2 size{100.0f, 100.0f};
 	glm::vec4 color{1.0f, 1.0f, 1.0f, 1.0f};
-	int order = 0;  // higher ones are in front, and later ones when it is the same
 
 	Rect GetRect(const glm::vec2& canvasSize) const {
 		const glm::vec2 min = anchor * (canvasSize - size) + position;

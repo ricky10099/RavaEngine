@@ -93,6 +93,7 @@ class Editor : public EngineLayer {
 	void SetPlaying(EditorState state);
 	void DrawRigidBody(Shared<Entity> entity);
 	void DrawCanvas(Shared<Entity> entity);
+	static void DrawImageList(std::vector<UIImage>& images);
 	static bool DrawImage(UIImage& image);
 	void EditorInputHandle();
 	void RunButton();

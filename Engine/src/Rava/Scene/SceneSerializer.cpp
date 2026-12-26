@@ -1,6 +1,7 @@
 #include "ravapch.h"
 
 #include <fstream>
+#include <ranges>
 #include <nlohmann/json.hpp>
 
 #include "Rava/Core/Engine.h"
@@ -129,7 +130,6 @@ Json ToJson(const UIImage& image) {
 	json["position"]   = ToJson(image.position);
 	json["size"]       = ToJson(image.size);
 	json["color"]      = ToJson(image.color);
-	json["order"]      = image.order;
 	json["fillAmount"] = image.fillAmount;
 	return json;
 }
@@ -334,20 +334,33 @@ void LoadCanvas(const Json& json, Entity& entity) {
 	if (!json.contains("images")) {
 		return;
 	}
+
+	std::vector<std::pair<int, UIImage>> orderedImages;  // only used by older files
 	for (auto& imageJson : json.at("images")) {
-		UIImage& image = canvas->images.emplace_back();
+		UIImage image;
 		Read(imageJson, "name", image.name);
 		Read(imageJson, "enable", image.enable);
 		Read(imageJson, "anchor", image.anchor);
 		Read(imageJson, "position", image.position);
 		Read(imageJson, "size", image.size);
 		Read(imageJson, "color", image.color);
-		Read(imageJson, "order", image.order);
 		Read(imageJson, "fillAmount", image.fillAmount);
 
 		std::string filePath;
 		Read(imageJson, "file", filePath);
 		image.SetFile(filePath);
+
+		if (imageJson.contains("order")) {
+			orderedImages.emplace_back(imageJson.at("order").get<int>(), std::move(image));
+		} else {
+			canvas->images.push_back(std::move(image));
+		}
+	}
+
+	// Older files have a number for the order, with the highest and last one in front. Now the first one is in front.
+	std::ranges::stable_sort(orderedImages, {}, [](const auto& pair) { return pair.first; });
+	for (auto& [order, image] : orderedImages | std::views::reverse) {
+		canvas->images.push_back(std::move(image));
 	}
 }
 

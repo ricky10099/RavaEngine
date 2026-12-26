@@ -1,5 +1,7 @@
 #include "ravapch.h"
 
+#include <ranges>
+
 #include "Rava/Vulkan/VKUtils.h"
 #include "Rava/Vulkan/Descriptor.h"
 #include "Rava/Vulkan/RenderSystem/UIRenderSystem.h"
@@ -77,15 +79,11 @@ void UIRenderSystem::Render(FrameInfo& frameInfo, entt::registry& registry, cons
 		const glm::vec2 canvasSize   = screenSize / canvas->GetScale(screenSize);
 		const glm::mat4 canvasToClip = glm::ortho(0.0f, canvasSize.x, canvasSize.y, 0.0f, -1.0f, 1.0f);
 
-		std::vector<const Rava::UIImage*> images;
-		for (const auto& image : canvas->images) {
+		// the first image of the list is in front, so it is drawn last
+		for (const auto& image : canvas->images | std::views::reverse) {
 			if (image.enable) {
-				images.push_back(&image);
+				DrawImage(frameInfo, image, canvasSize, canvasToClip);
 			}
-		}
-		std::ranges::stable_sort(images, {}, [](const auto* image) { return image->order; });
-		for (const auto* image : images) {
-			DrawImage(frameInfo, *image, canvasSize, canvasToClip);
 		}
 	}
 }

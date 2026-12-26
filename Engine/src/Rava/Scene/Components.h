@@ -175,8 +175,8 @@ struct Canvas {
 	bool enable = true;
 	// The UI is made for this size of the screen, and scaled to fit in other ones.
 	glm::vec2 referenceResolution{1920.0f, 1080.0f};
-	int order = 0;  // higher ones are in front
-	std::vector<UIImage> images;
+	int order = 0;                // canvases with a higher one are in front of the others
+	std::vector<UIImage> images;  // the first one is in front
 
 	// The pointer can be used until images are added or removed. nullptr when there is none of that name.
 	UIImage* FindImage(std::string_view name) {

@@ -1080,21 +1080,86 @@ void Editor::DrawCanvas(Shared<Entity> entity) {
 		);
 		ImGui::SetItemTooltip("The size of the screen that the UI is made for");
 		ImGui::InputInt("Order", &component->order);
-
-		auto& images = component->images;
-		for (size_t i = 0; i < images.size(); ++i) {
-			ImGui::PushID(static_cast<int>(i));
-			const bool isKept = DrawImage(images[i]);
-			ImGui::PopID();
-			if (!isKept) {
-				images.erase(images.begin() + i);
-				break;
-			}
-		}
-		if (ImGui::Button("Add Image")) {
-			images.emplace_back();
-		}
+		ImGui::SetItemTooltip("Canvases with a higher order are in front of the others");
+		DrawImageList(component->images);
 	});
+}
+
+// The first image is in front, and the names can be dragged to change that.
+void Editor::DrawImageList(std::vector<UIImage>& images) {
+	static constexpr const char* PAYLOAD = "UIImage";
+	constexpr size_t NONE                = static_cast<size_t>(-1);
+
+	const bool isAdded = ImGui::Button("Add Image");
+	size_t removed     = NONE;
+	size_t moved       = NONE;
+	size_t movedTo     = NONE;  // it is put in front of this one
+
+	std::vector<u8> isOpen;
+	for (size_t i = 0; i < images.size(); ++i) {
+		ImGui::PushID(static_cast<int>(i));
+		// the part after ### is the id, so that the node stays open while the name is changed
+		const std::string label = images[i].name + "###Image";
+		isOpen.push_back(ImGui::TreeNodeEx(label.c_str(), ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAvailWidth));
+
+		if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoHoldToOpenOthers)) {
+			ImGui::SetDragDropPayload(PAYLOAD, &i, sizeof(i));
+			ImGui::TextUnformatted(images[i].name.c_str());
+			ImGui::EndDragDropSource();
+		}
+		if (ImGui::BeginDragDropTarget()) {
+			const ImGuiDragDropFlags flags =
+				ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect;
+			if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(PAYLOAD, flags)) {
+				// above or below this one, depending on the half where the mouse is
+				const ImVec2 min   = ImGui::GetItemRectMin();
+				const ImVec2 max   = ImGui::GetItemRectMax();
+				const bool isBelow = ImGui::GetMousePos().y > (min.y + max.y) * 0.5f;
+				const float lineY  = isBelow ? max.y : min.y;
+				ImGui::GetWindowDrawList()->AddLine(
+					{min.x, lineY}, {max.x, lineY}, ImGui::GetColorU32(ImGuiCol_DragDropTarget), 3.0f
+				);
+				if (payload->IsDelivery()) {
+					moved   = *static_cast<const size_t*>(payload->Data);
+					movedTo = isBelow ? i + 1 : i;
+				}
+			}
+			ImGui::EndDragDropTarget();
+		}
+
+		if (isOpen.back()) {
+			if (!DrawImage(images[i])) {
+				removed = i;
+			}
+			ImGui::TreePop();
+		}
+		ImGui::PopID();
+	}
+
+	const size_t oldSize = images.size();
+	const auto change    = [&](auto& list, auto newItem) {
+		if (isAdded) {
+			list.insert(list.begin(), newItem);
+		} else if (removed != NONE) {
+			list.erase(list.begin() + removed);
+		} else if (moved < movedTo) {
+			std::rotate(list.begin() + moved, list.begin() + moved + 1, list.begin() + movedTo);
+		} else {
+			std::rotate(list.begin() + movedTo, list.begin() + moved, list.begin() + moved + 1);
+		}
+	};
+	if (!isAdded && removed == NONE && (moved >= oldSize || movedTo > oldSize)) {
+		return;
+	}
+	change(images, UIImage{});
+	change(isOpen, u8{true});
+
+	// the nodes are known by their index, so an open node has to follow its image
+	for (size_t i = 0; i < isOpen.size(); ++i) {
+		ImGui::PushID(static_cast<int>(i));
+		ImGui::TreeNodeSetOpen(ImGui::GetID("###Image"), isOpen[i]);
+		ImGui::PopID();
+	}
 }
 
 // Returns false when the image should be removed.
@@ -1110,11 +1175,6 @@ bool Editor::DrawImage(UIImage& image) {
 		{      "Bottom", {0.5f, 1.0f}},
 		{"Bottom Right", {1.0f, 1.0f}},
 	};
-
-	// the part after ### is the id, so that the node stays open while the name is changed
-	if (!ImGui::TreeNodeEx((image.name + "###Image").c_str(), ImGuiTreeNodeFlags_DefaultOpen)) {
-		return true;
-	}
 
 	char buffer[256]{};
 	strncpy_s(buffer, sizeof(buffer), image.name.c_str(), _TRUNCATE);
@@ -1167,11 +1227,8 @@ bool Editor::DrawImage(UIImage& image) {
 	ImGui::DragFloat2("Size", glm::value_ptr(image.size), 1.0f, 0.0f, 16384.0f, "%g", ImGuiSliderFlags_AlwaysClamp);
 	ImGui::ColorEdit4("Color", glm::value_ptr(image.color));
 	ImGui::SliderFloat("Fill", &image.fillAmount, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-	ImGui::InputInt("Order", &image.order);
 
-	const bool isRemoved = ImGui::Button("Remove Image");
-	ImGui::TreePop();
-	return !isRemoved;
+	return !ImGui::Button("Remove Image");
 }
 
 void Editor::DrawRigidBody(Shared<Entity> entity) {
