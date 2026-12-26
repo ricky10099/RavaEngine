@@ -21,12 +21,11 @@ Shared<UITexture> UITexture::Load(const std::string& filePath) {
 	return texture;
 }
 
-Shared<UITexture> UITexture::CreateWhite() {
-	constexpr u32 WHITE     = 0xffffffff;
-	constexpr int NO_FILTER = 9728;  // GL_NEAREST
+Shared<UITexture> UITexture::Create(u32 width, u32 height, const u32* colors) {
+	constexpr int LINEAR_FILTER = 9729;  // GL_LINEAR
 
 	Shared<UITexture> texture = std::make_shared<UITexture>();
-	texture->m_texture.Init(1, 1, Texture::USE_UNORM, &WHITE, NO_FILTER, NO_FILTER);
+	texture->m_texture.Init(width, height, Texture::USE_UNORM, colors, LINEAR_FILTER, LINEAR_FILTER);
 	texture->CreateDescriptorSet();
 	return texture;
 }

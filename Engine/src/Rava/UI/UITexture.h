@@ -12,7 +12,7 @@ class UITexture {
    public:
 	// nullptr when the file could not be loaded. Images with the same file share the texture.
 	static Shared<UITexture> Load(const std::string& filePath);
-	static Shared<UITexture> CreateWhite();
+	static Shared<UITexture> Create(u32 width, u32 height, const u32* colors);  // 0xAABBGGRR
 
 	static Unique<Vulkan::DescriptorSetLayout> CreateDescriptorSetLayout();
 

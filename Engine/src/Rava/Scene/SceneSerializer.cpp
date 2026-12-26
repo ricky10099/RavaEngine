@@ -121,16 +121,28 @@ Json ToJson(const Component::RigidBody& rigidBody) {
 	return json;
 }
 
-Json ToJson(const UIImage& image) {
+Json ToJson(const UIElement& element) {
+	auto* image = dynamic_cast<const UIImage*>(&element);
+	auto* text  = dynamic_cast<const UIText*>(&element);
+
 	Json json;
-	json["name"]       = image.name;
-	json["enable"]     = image.enable;
-	json["file"]       = image.filePath;
-	json["anchor"]     = ToJson(image.anchor);
-	json["position"]   = ToJson(image.position);
-	json["size"]       = ToJson(image.size);
-	json["color"]      = ToJson(image.color);
-	json["fillAmount"] = image.fillAmount;
+	json["type"]     = text ? "Text" : "Image";
+	json["name"]     = element.name;
+	json["enable"]   = element.enable;
+	json["anchor"]   = ToJson(element.anchor);
+	json["position"] = ToJson(element.position);
+	json["size"]     = ToJson(element.size);
+	json["color"]    = ToJson(element.color);
+	if (image) {
+		json["file"]       = image->filePath;
+		json["fillAmount"] = image->fillAmount;
+	}
+	if (text) {
+		json["text"]      = text->text;
+		json["font"]      = text->fontPath;
+		json["fontSize"]  = text->fontSize;
+		json["alignment"] = ToJson(text->alignment);
+	}
 	return json;
 }
 
@@ -139,9 +151,9 @@ Json ToJson(const Component::Canvas& canvas) {
 	json["enable"]              = canvas.enable;
 	json["referenceResolution"] = ToJson(canvas.referenceResolution);
 	json["order"]               = canvas.order;
-	json["images"]              = Json::array();
-	for (auto& image : canvas.images) {
-		json["images"].push_back(ToJson(image));
+	json["elements"]            = Json::array();
+	for (auto& element : canvas.elements) {
+		json["elements"].push_back(ToJson(*element));
 	}
 	return json;
 }
@@ -326,41 +338,64 @@ void LoadRigidBody(const Json& json, Entity& entity) {
 	rigidBody->UpdateMassAndInertia(density);
 }
 
+Unique<UIElement> LoadUIElement(const Json& json) {
+	std::string type = "Image";
+	Read(json, "type", type);
+
+	Unique<UIElement> element;
+	std::string filePath;
+	if (type == "Image") {
+		auto image = std::make_unique<UIImage>();
+		Read(json, "fillAmount", image->fillAmount);
+		Read(json, "file", filePath);
+		image->SetFile(filePath);
+		element = std::move(image);
+	} else if (type == "Text") {
+		auto text = std::make_unique<UIText>();
+		Read(json, "text", text->text);
+		Read(json, "fontSize", text->fontSize);
+		Read(json, "alignment", text->alignment);
+		Read(json, "font", filePath);
+		text->SetFont(filePath);
+		element = std::move(text);
+	} else {
+		throw std::runtime_error("unknown UI element '" + type + "'");
+	}
+
+	Read(json, "name", element->name);
+	Read(json, "enable", element->enable);
+	Read(json, "anchor", element->anchor);
+	Read(json, "position", element->position);
+	Read(json, "size", element->size);
+	Read(json, "color", element->color);
+	return element;
+}
+
 void LoadCanvas(const Json& json, Entity& entity) {
 	auto* canvas = entity.AddComponent<Component::Canvas>();
 	Read(json, "enable", canvas->enable);
 	Read(json, "referenceResolution", canvas->referenceResolution);
 	Read(json, "order", canvas->order);
-	if (!json.contains("images")) {
+
+	// older files only have images
+	const char* key = json.contains("elements") ? "elements" : "images";
+	if (!json.contains(key)) {
 		return;
 	}
 
-	std::vector<std::pair<int, UIImage>> orderedImages;  // only used by older files
-	for (auto& imageJson : json.at("images")) {
-		UIImage image;
-		Read(imageJson, "name", image.name);
-		Read(imageJson, "enable", image.enable);
-		Read(imageJson, "anchor", image.anchor);
-		Read(imageJson, "position", image.position);
-		Read(imageJson, "size", image.size);
-		Read(imageJson, "color", image.color);
-		Read(imageJson, "fillAmount", image.fillAmount);
-
-		std::string filePath;
-		Read(imageJson, "file", filePath);
-		image.SetFile(filePath);
-
-		if (imageJson.contains("order")) {
-			orderedImages.emplace_back(imageJson.at("order").get<int>(), std::move(image));
+	std::vector<std::pair<int, Unique<UIElement>>> orderedElements;  // only used by older files
+	for (auto& elementJson : json.at(key)) {
+		if (elementJson.contains("order")) {
+			orderedElements.emplace_back(elementJson.at("order").get<int>(), LoadUIElement(elementJson));
 		} else {
-			canvas->images.push_back(std::move(image));
+			canvas->elements.push_back(LoadUIElement(elementJson));
 		}
 	}
 
 	// Older files have a number for the order, with the highest and last one in front. Now the first one is in front.
-	std::ranges::stable_sort(orderedImages, {}, [](const auto& pair) { return pair.first; });
-	for (auto& [order, image] : orderedImages | std::views::reverse) {
-		canvas->images.push_back(std::move(image));
+	std::ranges::stable_sort(orderedElements, {}, [](const auto& pair) { return pair.first; });
+	for (auto& [order, element] : orderedElements | std::views::reverse) {
+		canvas->elements.push_back(std::move(element));
 	}
 }
 

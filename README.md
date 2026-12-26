@@ -61,7 +61,7 @@ A scene is a JSON file in `Assets/Scenes`. It has the entities and their compone
 * The buttons at the top right of the `Viewport` panel switch between translate (W), rotate (E) and scale (R), and Q hides the gizmo | `Viewport`パネルの右上のボタンで移動（W）、回転（E）、拡大縮小（R）を切り替える。Qでギズモを隠す
 * The panels can be docked anywhere. Delete `imgui.ini` to get the first layout back | パネルは自由にドッキングできる。`imgui.ini`を削除すると最初の配置に戻る
 * `Show Collider` and `Show Rigging Bone` in the `Render Setting` panel draw the colliders (blue: static, green: dynamic, yellow: trigger) and the bones | `Render Setting`パネルの`Show Collider`と`Show Rigging Bone`でコライダー（青：静的、緑：動的、黄：トリガー）とボーンを表示する
-* `Add Component` > `Canvas` shows 2D UI on the screen. Its images are placed from an anchor such as `Top Left`, in pixels of the reference resolution, and `Fill` cuts them off from the right, such as for an HP bar. The first image of the list is in front, and the names can be dragged to change the order. In code: `GetComponent<Component::Canvas>()->FindImage("HP")->fillAmount = 0.5f;` | `Add Component` > `Canvas`で画面に2D UIを表示する。画像は`Top Left`などのアンカーから基準解像度のピクセル単位で配置し、`Fill`でHPバーのように右側から切り取る。リストの一番上の画像が手前に表示され、名前をドラッグして順番を変えられる。コードでは`GetComponent<Component::Canvas>()->FindImage("HP")->fillAmount = 0.5f;`
+* `Add Component` > `Canvas` shows 2D UI on the screen. Its images and texts are placed from an anchor such as `Top Left`, in pixels of the reference resolution, and `Fill` cuts an image off from the right, such as for an HP bar. The first one of the list is in front, and the names can be dragged to change the order. In code: `GetComponent<Component::Canvas>()->FindImage("HP")->fillAmount = 0.5f;` and `FindText("Score")->text = "Score 100";`. Text needs a font that has its characters, the default one is Japanese and does not have all Chinese ones | `Add Component` > `Canvas`で画面に2D UIを表示する。画像とテキストは`Top Left`などのアンカーから基準解像度のピクセル単位で配置し、`Fill`でHPバーのように画像を右側から切り取る。リストの一番上のものが手前に表示され、名前をドラッグして順番を変えられる。コードでは`GetComponent<Component::Canvas>()->FindImage("HP")->fillAmount = 0.5f;`や`FindText("Score")->text = "Score 100";`。フォントにない文字は四角で表示される
 * F5: Play with the editor camera | エディタのカメラで再生する
 * F6: Play with the camera of the scene | シーンのカメラで再生する
 
@@ -84,6 +84,7 @@ Vulkan SDKが必要です。`Engine/Shaders`のシェーダは Visual Studio で
 * [glm](https://github.com/g-truc/glm): Mathematics library | 数学ライブラリ
 * [Dear ImGui](https://github.com/ocornut/imgui) GUI library | GUIライブラリ
 * [stb_image.h](https://github.com/nothings/stb): Load image | 画像の読み込み
+* [stb_truetype.h](https://github.com/nothings/stb): Load font | フォントの読み込み
 * [ufbx](https://github.com/ufbx/ufbx) Load model | モデルの読み込み
 * [JSON for Modern C++](https://github.com/nlohmann/json) Scene files | シーンファイル
 * [PhysX](https://github.com/NVIDIA-Omniverse/PhysX) Physics engine | 物理演算エンジン

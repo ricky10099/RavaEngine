@@ -10,14 +10,16 @@
 
 namespace Vulkan {
 struct UIPushConstants {
-	glm::mat4 canvasToClip{1.0f};
-	glm::vec4 rect{0.0f};                    // left, top, right, bottom on the canvas
+	glm::mat4 screenToClip{1.0f};
+	glm::vec4 rect{0.0f};                    // left, top, right, bottom in pixels of the screen
 	glm::vec4 uvRect{0.0f, 0.0f, 1.0f, 1.0f};  // the same of the texture
 	glm::vec4 color{1.0f};
 };
 
-UIRenderSystem::UIRenderSystem(VkRenderPass renderPass)
-	: m_whiteTexture(Rava::UITexture::CreateWhite()) {
+UIRenderSystem::UIRenderSystem(VkRenderPass renderPass) {
+	constexpr u32 WHITE = 0xffffffff;
+	m_whiteTexture      = Rava::UITexture::Create(1, 1, &WHITE);
+
 	CreatePipelineLayout();
 	CreatePipeline(renderPass);
 }
@@ -63,7 +65,7 @@ void UIRenderSystem::CreatePipeline(VkRenderPass renderPass) {
 void UIRenderSystem::Render(FrameInfo& frameInfo, entt::registry& registry, const VkExtent2D& screen) {
 	std::vector<const Rava::Component::Canvas*> canvases;
 	for (auto [entity, canvas] : registry.view<Rava::Component::Canvas>().each()) {
-		if (canvas.enable && !canvas.images.empty()) {
+		if (canvas.enable && !canvas.elements.empty()) {
 			canvases.push_back(&canvas);
 		}
 	}
@@ -72,24 +74,94 @@ void UIRenderSystem::Render(FrameInfo& frameInfo, entt::registry& registry, cons
 	}
 	std::ranges::stable_sort(canvases, {}, [](const auto* canvas) { return canvas->order; });
 
-	m_pipeline->Bind(frameInfo.commandBuffer);
 	const glm::vec2 screenSize{screen.width, screen.height};
+	// all glyphs have to be in the atlas before the first one is drawn
+	PrepareTexts(canvases, screenSize);
+
+	m_screenToClip = glm::ortho(0.0f, screenSize.x, screenSize.y, 0.0f, -1.0f, 1.0f);
+	m_pipeline->Bind(frameInfo.commandBuffer);
 	for (const auto* canvas : canvases) {
 		// The canvas always covers the whole screen, so that the anchors are at the real edges.
-		const glm::vec2 canvasSize   = screenSize / canvas->GetScale(screenSize);
-		const glm::mat4 canvasToClip = glm::ortho(0.0f, canvasSize.x, canvasSize.y, 0.0f, -1.0f, 1.0f);
+		const float scale          = canvas->GetScale(screenSize);
+		const glm::vec2 canvasSize = screenSize / scale;
 
-		// the first image of the list is in front, so it is drawn last
-		for (const auto& image : canvas->images | std::views::reverse) {
-			if (image.enable) {
-				DrawImage(frameInfo, image, canvasSize, canvasToClip);
+		// the first element of the list is in front, so it is drawn last
+		for (const auto& element : canvas->elements | std::views::reverse) {
+			if (!element->enable) {
+				continue;
+			}
+			if (auto* image = dynamic_cast<const Rava::UIImage*>(element.get())) {
+				DrawImage(frameInfo, *image, canvasSize, scale);
+			} else if (auto* text = dynamic_cast<const Rava::UIText*>(element.get())) {
+				DrawText(frameInfo, *text, canvasSize, scale);
 			}
 		}
 	}
 }
 
+void UIRenderSystem::PrepareTexts(
+	const std::vector<const Rava::Component::Canvas*>& canvases, const glm::vec2& screenSize
+) {
+	constexpr float MAX_GLYPH_HEIGHT = 256.0f;  // larger ones are made in this size and enlarged
+
+	m_preparedTexts.clear();
+	for (const auto* canvas : canvases) {
+		const float scale = canvas->GetScale(screenSize);
+		for (const auto& element : canvas->elements) {
+			auto* text = dynamic_cast<const Rava::UIText*>(element.get());
+			if (!text || !text->enable || text->text.empty() || text->fontSize <= 0.0f) {
+				continue;
+			}
+
+			if (!text->font && !m_isDefaultFontLoaded) {
+				m_defaultFont         = Rava::Font::Load(Rava::Font::DEFAULT_FILE);
+				m_isDefaultFontLoaded = true;
+			}
+			const Shared<Rava::Font>& font = text->font ? text->font : m_defaultFont;
+			if (!font) {
+				continue;
+			}
+
+			// whole pixels, so that the glyphs are sharp
+			const float height = std::max(std::round(text->fontSize * scale), 1.0f);
+			PreparedText prepared;
+			prepared.font        = font;
+			prepared.layout      = font->CreateLayout(text->text, height);
+			prepared.glyphHeight = static_cast<u32>(std::min(height, MAX_GLYPH_HEIGHT));
+			prepared.glyphScale  = height / prepared.glyphHeight;
+			m_preparedTexts.emplace(text, std::move(prepared));
+		}
+	}
+	if (m_preparedTexts.empty()) {
+		return;
+	}
+
+	if (!AddGlyphs()) {
+		// remove the glyphs that are not on the screen anymore, and use a larger atlas when that is not enough
+		m_glyphAtlas.Clear();
+		while (!AddGlyphs()) {
+			if (!m_glyphAtlas.Grow()) {
+				break;  // the glyphs without space are not drawn
+			}
+		}
+	}
+	m_glyphAtlas.UpdateTexture();
+}
+
+bool UIRenderSystem::AddGlyphs() {
+	bool isComplete = true;
+	for (const auto& [text, prepared] : m_preparedTexts) {
+		for (const auto& line : prepared.layout.lines) {
+			for (const auto& placed : line.glyphs) {
+				isComplete &= m_glyphAtlas.Add(*prepared.font, placed.glyph, prepared.glyphHeight);
+			}
+		}
+	}
+	return isComplete;
+}
+
 void UIRenderSystem::DrawImage(
-	FrameInfo& frameInfo, const Rava::UIImage& image, const glm::vec2& canvasSize, const glm::mat4& canvasToClip
+	FrameInfo& frameInfo, const Rava::UIImage& image, const glm::vec2& canvasSize, float scale
 ) {
 	const float fillAmount = glm::clamp(image.fillAmount, 0.0f, 1.0f);
 	if (fillAmount == 0.0f) {
@@ -97,12 +169,61 @@ void UIRenderSystem::DrawImage(
 	}
 
 	// cut off the right side of the picture, do not make the whole picture narrower
-	const auto rect = image.GetRect(canvasSize);
-	UIPushConstants push{};
-	push.canvasToClip = canvasToClip;
-	push.rect         = {rect.min.x, rect.min.y, glm::mix(rect.min.x, rect.max.x, fillAmount), rect.max.y};
-	push.uvRect       = {0.0f, 0.0f, fillAmount, 1.0f};
-	push.color        = image.color;
+	const auto rect     = image.GetRect(canvasSize);
+	const glm::vec2 min = rect.min * scale;
+	const glm::vec2 max = rect.max * scale;
+	DrawRect(
+		frameInfo,
+		image.texture ? *image.texture : *m_whiteTexture,
+		{min.x, min.y, glm::mix(min.x, max.x, fillAmount), max.y},
+		{0.0f, 0.0f, fillAmount, 1.0f},
+		image.color
+	);
+}
+
+void UIRenderSystem::DrawText(
+	FrameInfo& frameInfo, const Rava::UIText& text, const glm::vec2& canvasSize, float scale
+) {
+	auto found = m_preparedTexts.find(&text);
+	if (found == m_preparedTexts.end()) {
+		return;
+	}
+	const PreparedText& prepared = found->second;
+	const auto& layout           = prepared.layout;
+
+	const auto rect     = text.GetRect(canvasSize);
+	const glm::vec2 min = rect.min * scale;
+	const glm::vec2 max = rect.max * scale;
+
+	// the gap between lines is not needed below the last one
+	const float textHeight = (layout.lines.size() - 1) * layout.lineHeight + prepared.glyphHeight * prepared.glyphScale;
+
+	glm::vec2 start;
+	start.y = glm::mix(min.y, max.y - textHeight, text.alignment.y) + layout.ascent;
+	for (const auto& line : layout.lines) {
+		start.x = glm::mix(min.x, max.x - line.width, text.alignment.x);
+		for (const auto& placed : line.glyphs) {
+			const auto* glyph = m_glyphAtlas.Find(*prepared.font, placed.glyph, prepared.glyphHeight);
+			if (!glyph || glyph->size.x == 0.0f) {
+				continue;
+			}
+			// on whole pixels, otherwise the glyphs are blurry
+			const glm::vec2 position = glm::round(glm::vec2{start.x + placed.x, start.y}) + glyph->offset * prepared.glyphScale;
+			const glm::vec2 size     = glyph->size * prepared.glyphScale;
+			DrawRect(frameInfo, m_glyphAtlas.GetTexture(), {position, position + size}, glyph->uvRect, text.color);
+		}
+		start.y += layout.lineHeight;
+	}
+}
+
+void UIRenderSystem::DrawRect(
+	FrameInfo& frameInfo,
+	const Rava::UITexture& texture,
+	const glm::vec4& rect,
+	const glm::vec4& uvRect,
+	const glm::vec4& color
+) {
+	const UIPushConstants push{m_screenToClip, rect, uvRect, color};
 	vkCmdPushConstants(
 		frameInfo.commandBuffer,
 		m_pipelineLayout,
@@ -111,8 +232,6 @@ void UIRenderSystem::DrawImage(
 		sizeof(UIPushConstants),
 		&push
 	);
-
-	const Rava::UITexture& texture = image.texture ? *image.texture : *m_whiteTexture;
 	vkCmdBindDescriptorSets(
 		frameInfo.commandBuffer,
 		VK_PIPELINE_BIND_POINT_GRAPHICS,

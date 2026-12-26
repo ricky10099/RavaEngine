@@ -18,6 +18,7 @@
 #include "Rava/Scene/Camera.h"
 #include "Rava/Core/Input.h"
 #include "Rava/Core/Window.h"
+#include "Rava/UI/Font.h"
 #include "Rava/UI/UITexture.h"
 
 namespace Rava {
@@ -1081,30 +1082,37 @@ void Editor::DrawCanvas(Shared<Entity> entity) {
 		ImGui::SetItemTooltip("The size of the screen that the UI is made for");
 		ImGui::InputInt("Order", &component->order);
 		ImGui::SetItemTooltip("Canvases with a higher order are in front of the others");
-		DrawImageList(component->images);
+		DrawElementList(component->elements);
 	});
 }
 
-// The first image is in front, and the names can be dragged to change that.
-void Editor::DrawImageList(std::vector<UIImage>& images) {
-	static constexpr const char* PAYLOAD = "UIImage";
+// The first element is in front, and the names can be dragged to change that.
+void Editor::DrawElementList(std::vector<Unique<UIElement>>& elements) {
+	static constexpr const char* PAYLOAD = "UIElement";
 	constexpr size_t NONE                = static_cast<size_t>(-1);
 
-	const bool isAdded = ImGui::Button("Add Image");
-	size_t removed     = NONE;
-	size_t moved       = NONE;
-	size_t movedTo     = NONE;  // it is put in front of this one
+	Unique<UIElement> added;
+	if (ImGui::Button("Add Image")) {
+		added = std::make_unique<UIImage>();
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("Add Text")) {
+		added = std::make_unique<UIText>();
+	}
+	size_t removed = NONE;
+	size_t moved   = NONE;
+	size_t movedTo = NONE;  // it is put in front of this one
 
 	std::vector<u8> isOpen;
-	for (size_t i = 0; i < images.size(); ++i) {
+	for (size_t i = 0; i < elements.size(); ++i) {
 		ImGui::PushID(static_cast<int>(i));
 		// the part after ### is the id, so that the node stays open while the name is changed
-		const std::string label = images[i].name + "###Image";
+		const std::string label = elements[i]->name + "###Element";
 		isOpen.push_back(ImGui::TreeNodeEx(label.c_str(), ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAvailWidth));
 
 		if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoHoldToOpenOthers)) {
 			ImGui::SetDragDropPayload(PAYLOAD, &i, sizeof(i));
-			ImGui::TextUnformatted(images[i].name.c_str());
+			ImGui::TextUnformatted(elements[i]->name.c_str());
 			ImGui::EndDragDropSource();
 		}
 		if (ImGui::BeginDragDropTarget()) {
@@ -1128,7 +1136,7 @@ void Editor::DrawImageList(std::vector<UIImage>& images) {
 		}
 
 		if (isOpen.back()) {
-			if (!DrawImage(images[i])) {
+			if (!DrawElement(*elements[i])) {
 				removed = i;
 			}
 			ImGui::TreePop();
@@ -1136,10 +1144,11 @@ void Editor::DrawImageList(std::vector<UIImage>& images) {
 		ImGui::PopID();
 	}
 
-	const size_t oldSize = images.size();
+	const size_t oldSize = elements.size();
+	const bool isAdded   = added != nullptr;
 	const auto change    = [&](auto& list, auto newItem) {
 		if (isAdded) {
-			list.insert(list.begin(), newItem);
+			list.insert(list.begin(), std::move(newItem));
 		} else if (removed != NONE) {
 			list.erase(list.begin() + removed);
 		} else if (moved < movedTo) {
@@ -1151,38 +1160,48 @@ void Editor::DrawImageList(std::vector<UIImage>& images) {
 	if (!isAdded && removed == NONE && (moved >= oldSize || movedTo > oldSize)) {
 		return;
 	}
-	change(images, UIImage{});
+	change(elements, std::move(added));
 	change(isOpen, u8{true});
 
-	// the nodes are known by their index, so an open node has to follow its image
+	// the nodes are known by their index, so an open node has to follow its element
 	for (size_t i = 0; i < isOpen.size(); ++i) {
 		ImGui::PushID(static_cast<int>(i));
-		ImGui::TreeNodeSetOpen(ImGui::GetID("###Image"), isOpen[i]);
+		ImGui::TreeNodeSetOpen(ImGui::GetID("###Element"), isOpen[i]);
 		ImGui::PopID();
 	}
 }
 
-// Returns false when the image should be removed.
-bool Editor::DrawImage(UIImage& image) {
-	static const std::pair<const char*, glm::vec2> anchors[] = {
-		{    "Top Left", {0.0f, 0.0f}},
-		{         "Top", {0.5f, 0.0f}},
-		{   "Top Right", {1.0f, 0.0f}},
-		{        "Left", {0.0f, 0.5f}},
-		{      "Center", {0.5f, 0.5f}},
-		{       "Right", {1.0f, 0.5f}},
-		{ "Bottom Left", {0.0f, 1.0f}},
-		{      "Bottom", {0.5f, 1.0f}},
-		{"Bottom Right", {1.0f, 1.0f}},
-	};
+// Returns false when the element should be removed.
+bool Editor::DrawElement(UIElement& element) {
+	auto* image = dynamic_cast<UIImage*>(&element);
+	auto* text  = dynamic_cast<UIText*>(&element);
 
 	char buffer[256]{};
-	strncpy_s(buffer, sizeof(buffer), image.name.c_str(), _TRUNCATE);
+	strncpy_s(buffer, sizeof(buffer), element.name.c_str(), _TRUNCATE);
 	if (ImGui::InputText("Name", buffer, sizeof(buffer))) {
-		image.name = buffer;
+		element.name = buffer;
 	}
-	ImGui::Checkbox("Enable", &image.enable);
+	ImGui::Checkbox("Enable", &element.enable);
 
+	if (image) {
+		DrawImageFile(*image);
+	}
+	if (text) {
+		DrawTextSettings(*text);
+	}
+
+	DrawAnchorCombo("Anchor", element.anchor);
+	ImGui::DragFloat2("Position", glm::value_ptr(element.position), 1.0f, 0.0f, 0.0f, "%g");
+	ImGui::DragFloat2("Size", glm::value_ptr(element.size), 1.0f, 0.0f, 16384.0f, "%g", ImGuiSliderFlags_AlwaysClamp);
+	ImGui::ColorEdit4("Color", glm::value_ptr(element.color));
+	if (image) {
+		ImGui::SliderFloat("Fill", &image->fillAmount, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+	}
+
+	return !ImGui::Button("Remove");
+}
+
+void Editor::DrawImageFile(UIImage& image) {
 	if (ImGui::Button("Picture...")) {
 		std::string filePath;
 		if (OpenFileDialog(filePath) && !filePath.empty()) {
@@ -1195,40 +1214,90 @@ bool Editor::DrawImage(UIImage& image) {
 	ImGui::SameLine();
 	if (image.filePath.empty()) {
 		ImGui::TextDisabled("None");
-	} else {
-		if (ImGui::Button("Clear")) {
-			image.SetFile("");
+	} else if (DrawFileName(image.filePath, image.texture != nullptr)) {
+		image.SetFile("");
+	}
+}
+
+void Editor::DrawTextSettings(UIText& text) {
+	// the text can have any length, so ImGui asks for more space when it is needed
+	const auto resize = [](ImGuiInputTextCallbackData* data) {
+		if (data->EventFlag == ImGuiInputTextFlags_CallbackResize) {
+			auto* string = static_cast<std::string*>(data->UserData);
+			string->resize(data->BufTextLen);
+			data->Buf = string->data();
 		}
-		ImGui::SameLine();
-		const std::string fileName = PathToUtf8(Utf8ToPath(image.filePath).filename());
-		if (image.texture) {
-			ImGui::TextUnformatted(fileName.c_str());
-		} else {
-			ImGui::TextDisabled("%s (not found)", fileName.c_str());
+		return 0;
+	};
+	ImGui::InputTextMultiline(
+		"Text",
+		text.text.data(),
+		text.text.capacity() + 1,
+		{ImGui::CalcItemWidth(), ImGui::GetTextLineHeight() * 3.0f + ImGui::GetStyle().FramePadding.y * 2.0f},
+		ImGuiInputTextFlags_CallbackResize,
+		resize,
+		&text.text
+	);
+
+	if (ImGui::Button("Font...")) {
+		std::string filePath;
+		if (OpenFileDialog(filePath, "Assets/System/Fonts") && !filePath.empty()) {
+			text.SetFont(ToRelativePath(filePath));
 		}
-		ImGui::SetItemTooltip("%s", image.filePath.c_str());
+	}
+	ImGui::SameLine();
+	if (text.fontPath.empty()) {
+		ImGui::TextDisabled("Default");
+	} else if (DrawFileName(text.fontPath, text.font != nullptr)) {
+		text.SetFont("");
 	}
 
-	const char* anchorName = "Custom";
-	for (auto& [name, anchor] : anchors) {
-		if (image.anchor == anchor) {
-			anchorName = name;
+	ImGui::DragFloat("Font Size", &text.fontSize, 0.5f, 1.0f, 1000.0f, "%g", ImGuiSliderFlags_AlwaysClamp);
+	DrawAnchorCombo("Align", text.alignment);
+	ImGui::SetItemTooltip("Where the text is in its rectangle");
+}
+
+// Returns true when the file should not be used anymore.
+bool Editor::DrawFileName(const std::string& filePath, bool isLoaded) {
+	const bool isCleared = ImGui::Button("Clear");
+	ImGui::SameLine();
+	const std::string fileName = PathToUtf8(Utf8ToPath(filePath).filename());
+	if (isLoaded) {
+		ImGui::TextUnformatted(fileName.c_str());
+	} else {
+		ImGui::TextDisabled("%s (not found)", fileName.c_str());
+	}
+	ImGui::SetItemTooltip("%s", filePath.c_str());
+	return isCleared;
+}
+
+void Editor::DrawAnchorCombo(const char* label, glm::vec2& anchor) {
+	static const std::pair<const char*, glm::vec2> anchors[] = {
+		{    "Top Left", {0.0f, 0.0f}},
+		{         "Top", {0.5f, 0.0f}},
+		{   "Top Right", {1.0f, 0.0f}},
+		{        "Left", {0.0f, 0.5f}},
+		{      "Center", {0.5f, 0.5f}},
+		{       "Right", {1.0f, 0.5f}},
+		{ "Bottom Left", {0.0f, 1.0f}},
+		{      "Bottom", {0.5f, 1.0f}},
+		{"Bottom Right", {1.0f, 1.0f}},
+	};
+
+	const char* currentName = "Custom";
+	for (auto& [name, value] : anchors) {
+		if (anchor == value) {
+			currentName = name;
 		}
 	}
-	if (ImGui::BeginCombo("Anchor", anchorName)) {
-		for (auto& [name, anchor] : anchors) {
-			if (ImGui::Selectable(name, image.anchor == anchor)) {
-				image.anchor = anchor;
+	if (ImGui::BeginCombo(label, currentName)) {
+		for (auto& [name, value] : anchors) {
+			if (ImGui::Selectable(name, anchor == value)) {
+				anchor = value;
 			}
 		}
 		ImGui::EndCombo();
 	}
-	ImGui::DragFloat2("Position", glm::value_ptr(image.position), 1.0f, 0.0f, 0.0f, "%g");
-	ImGui::DragFloat2("Size", glm::value_ptr(image.size), 1.0f, 0.0f, 16384.0f, "%g", ImGuiSliderFlags_AlwaysClamp);
-	ImGui::ColorEdit4("Color", glm::value_ptr(image.color));
-	ImGui::SliderFloat("Fill", &image.fillAmount, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-
-	return !ImGui::Button("Remove Image");
 }
 
 void Editor::DrawRigidBody(Shared<Entity> entity) {

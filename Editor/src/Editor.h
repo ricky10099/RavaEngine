@@ -6,7 +6,9 @@
 
 namespace Rava {
 class Engine;
+struct UIElement;
 struct UIImage;
+struct UIText;
 class Editor : public EngineLayer {
    public:
 	Editor(Engine& engine);
@@ -93,8 +95,12 @@ class Editor : public EngineLayer {
 	void SetPlaying(EditorState state);
 	void DrawRigidBody(Shared<Entity> entity);
 	void DrawCanvas(Shared<Entity> entity);
-	static void DrawImageList(std::vector<UIImage>& images);
-	static bool DrawImage(UIImage& image);
+	static void DrawElementList(std::vector<Unique<UIElement>>& elements);
+	static bool DrawElement(UIElement& element);
+	static void DrawImageFile(UIImage& image);
+	static void DrawTextSettings(UIText& text);
+	static bool DrawFileName(const std::string& filePath, bool isLoaded);
+	static void DrawAnchorCombo(const char* label, glm::vec2& anchor);
 	void EditorInputHandle();
 	void RunButton();
 	void UpdateEditorCamera();

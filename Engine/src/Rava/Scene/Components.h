@@ -175,13 +175,36 @@ struct Canvas {
 	bool enable = true;
 	// The UI is made for this size of the screen, and scaled to fit in other ones.
 	glm::vec2 referenceResolution{1920.0f, 1080.0f};
-	int order = 0;                // canvases with a higher one are in front of the others
-	std::vector<UIImage> images;  // the first one is in front
+	int order = 0;                            // canvases with a higher one are in front of the others
+	std::vector<Unique<UIElement>> elements;  // images and texts, the first one is in front
 
-	// The pointer can be used until images are added or removed. nullptr when there is none of that name.
-	UIImage* FindImage(std::string_view name) {
-		auto image = std::find_if(images.begin(), images.end(), [&](const UIImage& image) { return image.name == name; });
-		return image == images.end() ? nullptr : &*image;
+	// Only move it. A vector of Unique says that it can be copied, which EnTT would try.
+	Canvas()                             = default;
+	Canvas(Canvas&&) noexcept            = default;
+	Canvas& operator=(Canvas&&) noexcept = default;
+
+	// The pointer can be used until the element is removed. nullptr when there is none of that name.
+	UIImage* FindImage(std::string_view name) const { return Find<UIImage>(name); }
+	UIText* FindText(std::string_view name) const { return Find<UIText>(name); }
+
+	template <typename T>
+	T* Find(std::string_view name) const {
+		for (auto& element : elements) {
+			if (T* found = dynamic_cast<T*>(element.get()); found && found->name == name) {
+				return found;
+			}
+		}
+		return nullptr;
+	}
+
+	// in front of the others
+	template <typename T>
+	T& Add(const std::string& name) {
+		auto element  = std::make_unique<T>();
+		element->name = name;
+		T& added      = *element;
+		elements.insert(elements.begin(), std::move(element));
+		return added;
 	}
 
 	// from the units of the canvas to pixels of the screen
