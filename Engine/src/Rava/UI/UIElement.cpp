@@ -10,7 +10,7 @@ void UIImage::SetFile(const std::string& path) {
 	texture  = path.empty() ? nullptr : UITexture::Load(path);
 }
 
-void UIText::SetFont(const std::string& path) {
+void UITextContent::SetFont(const std::string& path) {
 	fontPath = path;
 	font     = path.empty() ? nullptr : Font::Load(path);
 }

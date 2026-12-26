@@ -8,7 +8,7 @@ namespace Rava {
 class Engine;
 struct UIElement;
 struct UIImage;
-struct UIText;
+struct UITextContent;
 class Editor : public EngineLayer {
    public:
 	Editor(Engine& engine);
@@ -98,7 +98,7 @@ class Editor : public EngineLayer {
 	static void DrawElementList(std::vector<Unique<UIElement>>& elements);
 	static bool DrawElement(UIElement& element);
 	static void DrawImageFile(UIImage& image);
-	static void DrawTextSettings(UIText& text);
+	static void DrawTextSettings(UITextContent& text);
 	static bool DrawFileName(const std::string& filePath, bool isLoaded);
 	static void DrawAnchorCombo(const char* label, glm::vec2& anchor);
 	void EditorInputHandle();

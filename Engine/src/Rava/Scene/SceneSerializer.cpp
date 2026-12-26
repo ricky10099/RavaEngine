@@ -123,7 +123,7 @@ Json ToJson(const Component::RigidBody& rigidBody) {
 
 Json ToJson(const UIElement& element) {
 	auto* image  = dynamic_cast<const UIImage*>(&element);
-	auto* text   = dynamic_cast<const UIText*>(&element);
+	auto* text   = dynamic_cast<const UITextContent*>(&element);
 	auto* button = dynamic_cast<const UIButton*>(&element);
 
 	Json json;
@@ -146,6 +146,7 @@ Json ToJson(const UIElement& element) {
 		json["hoverColor"]    = ToJson(button->hoverColor);
 		json["pressedColor"]  = ToJson(button->pressedColor);
 		json["disabledColor"] = ToJson(button->disabledColor);
+		json["textColor"]     = ToJson(button->textColor);
 	}
 	if (text) {
 		json["text"]      = text->text;
@@ -348,6 +349,15 @@ void LoadRigidBody(const Json& json, Entity& entity) {
 	rigidBody->UpdateMassAndInertia(density);
 }
 
+void LoadTextContent(const Json& json, UITextContent& text) {
+	std::string fontPath;
+	Read(json, "text", text.text);
+	Read(json, "fontSize", text.fontSize);
+	Read(json, "alignment", text.alignment);
+	Read(json, "font", fontPath);
+	text.SetFont(fontPath);
+}
+
 Unique<UIElement> LoadUIElement(const Json& json) {
 	std::string type = "Image";
 	Read(json, "type", type);
@@ -362,6 +372,9 @@ Unique<UIElement> LoadUIElement(const Json& json) {
 			Read(json, "hoverColor", button->hoverColor);
 			Read(json, "pressedColor", button->pressedColor);
 			Read(json, "disabledColor", button->disabledColor);
+			Read(json, "textColor", button->textColor);
+			button->text.clear();  // older files have no text in the button
+			LoadTextContent(json, *button);
 			image = std::move(button);
 		} else {
 			image = std::make_unique<UIImage>();
@@ -373,11 +386,7 @@ Unique<UIElement> LoadUIElement(const Json& json) {
 		element = std::move(image);
 	} else if (type == "Text") {
 		auto text = std::make_unique<UIText>();
-		Read(json, "text", text->text);
-		Read(json, "fontSize", text->fontSize);
-		Read(json, "alignment", text->alignment);
-		Read(json, "font", filePath);
-		text->SetFont(filePath);
+		LoadTextContent(json, *text);
 		element = std::move(text);
 	} else {
 		throw std::runtime_error("unknown UI element '" + type + "'");

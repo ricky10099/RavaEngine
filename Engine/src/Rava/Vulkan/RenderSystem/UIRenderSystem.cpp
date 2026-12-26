@@ -87,8 +87,13 @@ void UIRenderSystem::Render(FrameInfo& frameInfo, entt::registry& registry, cons
 			}
 			if (auto* image = dynamic_cast<const Rava::UIImage*>(element.get())) {
 				DrawImage(frameInfo, *image, canvasSize, scale);
-			} else if (auto* text = dynamic_cast<const Rava::UIText*>(element.get())) {
-				DrawText(frameInfo, *text, canvasSize, scale);
+			}
+			if (auto* text = dynamic_cast<const Rava::UITextContent*>(element.get())) {
+				auto* button    = dynamic_cast<const Rava::UIButton*>(element.get());
+				const auto rect = element->GetRect(canvasSize);
+				DrawText(
+					frameInfo, *text, rect.min * scale, rect.max * scale, button ? button->GetDrawTextColor() : element->color
+				);
 			}
 		}
 	}
@@ -103,8 +108,8 @@ void UIRenderSystem::PrepareTexts(
 	for (const auto* canvas : canvases) {
 		const float scale = canvas->GetScale(screenSize);
 		for (const auto& element : canvas->elements) {
-			auto* text = dynamic_cast<const Rava::UIText*>(element.get());
-			if (!text || !text->enable || text->text.empty() || text->fontSize <= 0.0f) {
+			auto* text = dynamic_cast<const Rava::UITextContent*>(element.get());
+			if (!text || !element->enable || text->text.empty() || text->fontSize <= 0.0f) {
 				continue;
 			}
 
@@ -177,7 +182,11 @@ void UIRenderSystem::DrawImage(
 }
 
 void UIRenderSystem::DrawText(
-	FrameInfo& frameInfo, const Rava::UIText& text, const glm::vec2& canvasSize, float scale
+	FrameInfo& frameInfo,
+	const Rava::UITextContent& text,
+	const glm::vec2& min,
+	const glm::vec2& max,
+	const glm::vec4& color
 ) {
 	auto found = m_preparedTexts.find(&text);
 	if (found == m_preparedTexts.end()) {
@@ -185,10 +194,6 @@ void UIRenderSystem::DrawText(
 	}
 	const PreparedText& prepared = found->second;
 	const auto& layout           = prepared.layout;
-
-	const auto rect     = text.GetRect(canvasSize);
-	const glm::vec2 min = rect.min * scale;
-	const glm::vec2 max = rect.max * scale;
 
 	// the gap between lines is not needed below the last one
 	const float textHeight = (layout.lines.size() - 1) * layout.lineHeight + prepared.glyphHeight * prepared.glyphScale;
@@ -205,7 +210,7 @@ void UIRenderSystem::DrawText(
 			// on whole pixels, otherwise the glyphs are blurry
 			const glm::vec2 position = glm::round(glm::vec2{start.x + placed.x, start.y}) + glyph->offset * prepared.glyphScale;
 			const glm::vec2 size     = glyph->size * prepared.glyphScale;
-			DrawRect(frameInfo, m_glyphAtlas.GetTexture(), {position, position + size}, glyph->uvRect, text.color);
+			DrawRect(frameInfo, m_glyphAtlas.GetTexture(), {position, position + size}, glyph->uvRect, color);
 		}
 		start.y += layout.lineHeight;
 	}

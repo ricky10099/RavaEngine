@@ -30,6 +30,20 @@ struct UIElement {
 	}
 };
 
+// The text of a UIText or a UIButton.
+struct UITextContent {
+	std::string text = "Text";  // UTF-8, with \n for a new line
+	std::string fontPath;       // empty for Font::DEFAULT_FILE
+	Shared<Font> font;          // nullptr without a file, or when it could not be loaded
+	float fontSize = 40.0f;     // the height of the tallest characters, from top to bottom
+
+	// Where the text is in the rectangle of the element, {0, 0} is the top left and {1, 1} the bottom right.
+	// The text is not cut off or wrapped when it is larger than that.
+	glm::vec2 alignment{0.0f, 0.5f};
+
+	void SetFont(const std::string& path);
+};
+
 struct UIImage : UIElement {
 	std::string filePath;       // empty for a rectangle in one color
 	Shared<UITexture> texture;  // nullptr without a file, or when it could not be loaded
@@ -42,16 +56,18 @@ struct UIImage : UIElement {
 	virtual glm::vec4 GetDrawColor() const { return color; }
 };
 
-// An image that can be clicked while the scene is playing. A click is when the left mouse button
+// An image with a text that can be clicked while the scene is playing. A click is when the left mouse button
 // goes down and up on the same button.
-struct UIButton : UIImage {
+struct UIButton : UIImage, UITextContent {
 	bool isInteractable = true;     // otherwise it is shown with disabledColor and cannot be clicked
 	std::function<void()> onClick;  // set it in Init, it is not saved with the scene
+
+	glm::vec4 textColor{1.0f, 1.0f, 1.0f, 1.0f};
 
 	// multiplied with color
 	glm::vec4 hoverColor{0.85f, 0.85f, 0.85f, 1.0f};
 	glm::vec4 pressedColor{0.65f, 0.65f, 0.65f, 1.0f};
-	glm::vec4 disabledColor{0.5f, 0.5f, 0.5f, 0.5f};
+	glm::vec4 disabledColor{0.5f, 0.5f, 0.5f, 0.5f};  // also with textColor
 
 	// changed by UISystem every frame
 	bool isHovered = false;
@@ -62,6 +78,9 @@ struct UIButton : UIImage {
 		name  = "Button";
 		size  = {300.0f, 80.0f};
 		color = {0.2f, 0.45f, 0.8f, 1.0f};
+
+		text      = "Button";
+		alignment = {0.5f, 0.5f};
 	}
 
 	glm::vec4 GetDrawColor() const override {
@@ -70,23 +89,13 @@ struct UIButton : UIImage {
 		}
 		return isHovered ? color * (isPressed ? pressedColor : hoverColor) : color;
 	}
+	glm::vec4 GetDrawTextColor() const { return isInteractable ? textColor : textColor * disabledColor; }
 };
 
-struct UIText : UIElement {
-	std::string text = "Text";  // UTF-8, with \n for a new line
-	std::string fontPath;       // empty for Font::DEFAULT_FILE
-	Shared<Font> font;          // nullptr without a file, or when it could not be loaded
-	float fontSize = 40.0f;     // the height of the tallest characters, from top to bottom
-
-	// Where the text is in the rectangle, {0, 0} is the top left and {1, 1} the bottom right.
-	// The text is not cut off or wrapped when it is larger than that.
-	glm::vec2 alignment{0.0f, 0.5f};
-
+struct UIText : UIElement, UITextContent {
 	UIText() {
 		name = "Text";
 		size = {400.0f, 60.0f};
 	}
-
-	void SetFont(const std::string& path);
 };
 }  // namespace Rava

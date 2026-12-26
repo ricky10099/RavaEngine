@@ -1184,7 +1184,7 @@ void Editor::DrawElementList(std::vector<Unique<UIElement>>& elements) {
 // Returns false when the element should be removed.
 bool Editor::DrawElement(UIElement& element) {
 	auto* image  = dynamic_cast<UIImage*>(&element);
-	auto* text   = dynamic_cast<UIText*>(&element);
+	auto* text   = dynamic_cast<UITextContent*>(&element);
 	auto* button = dynamic_cast<UIButton*>(&element);
 
 	char buffer[256]{};
@@ -1199,6 +1199,9 @@ bool Editor::DrawElement(UIElement& element) {
 	}
 	if (text) {
 		DrawTextSettings(*text);
+	}
+	if (button) {
+		ImGui::ColorEdit4("Text Color", glm::value_ptr(button->textColor));
 	}
 
 	DrawAnchorCombo("Anchor", element.anchor);
@@ -1238,7 +1241,7 @@ void Editor::DrawImageFile(UIImage& image) {
 	}
 }
 
-void Editor::DrawTextSettings(UIText& text) {
+void Editor::DrawTextSettings(UITextContent& text) {
 	// the text can have any length, so ImGui asks for more space when it is needed
 	const auto resize = [](ImGuiInputTextCallbackData* data) {
 		if (data->EventFlag == ImGuiInputTextFlags_CallbackResize) {
@@ -1273,7 +1276,7 @@ void Editor::DrawTextSettings(UIText& text) {
 
 	ImGui::DragFloat("Font Size", &text.fontSize, 0.5f, 1.0f, 1000.0f, "%g", ImGuiSliderFlags_AlwaysClamp);
 	DrawAnchorCombo("Align", text.alignment);
-	ImGui::SetItemTooltip("Where the text is in its rectangle");
+	ImGui::SetItemTooltip("Where the text is in the rectangle of the element");
 }
 
 // Returns true when the file should not be used anymore.
