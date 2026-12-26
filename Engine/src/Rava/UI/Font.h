@@ -6,7 +6,7 @@ namespace Rava {
 // A TrueType or OpenType font file. A glyph is the shape of a character, and glyph 0 is shown for missing ones.
 class Font {
    public:
-	static constexpr const char* DEFAULT_FILE = "Assets/System/Fonts/GenJyuuGothic/GenJyuuGothicX-Monospace-Bold.ttf";
+	static constexpr const char* DEFAULT_FILE = "Assets/System/Fonts/ChironGoRoundTC/ChironGoRoundTC-700B.ttf";
 
 	struct PlacedGlyph {
 		int glyph;
