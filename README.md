@@ -57,6 +57,8 @@ A scene is a JSON file in `Assets/Scenes`. It has the entities and their compone
 
 * `New` (Ctrl+N), `Load Scene...` (Ctrl+O), `Save` (Ctrl+S), `Save As...` (Ctrl+Shift+S)
 * Hold the right mouse button in the `Viewport` panel to look around, and move with W, A, S, D, Q, E | `Viewport`パネルで右ボタンを押しながら見回し、W、A、S、D、Q、Eで移動する
+* Click a model or a point light in the `Viewport` panel to select it | `Viewport`パネルでモデルやポイントライトをクリックすると選択できる
+* The buttons at the top right of the `Viewport` panel switch between translate (W), rotate (E) and scale (R), and Q hides the gizmo | `Viewport`パネルの右上のボタンで移動（W）、回転（E）、拡大縮小（R）を切り替える。Qでギズモを隠す
 * The panels can be docked anywhere. Delete `imgui.ini` to get the first layout back | パネルは自由にドッキングできる。`imgui.ini`を削除すると最初の配置に戻る
 * `Show Collider` and `Show Rigging Bone` in the `Render Setting` panel draw the colliders (blue: static, green: dynamic, yellow: trigger) and the bones | `Render Setting`パネルの`Show Collider`と`Show Rigging Bone`でコライダー（青：静的、緑：動的、黄：トリガー）とボーンを表示する
 * F5: Play with the editor camera | エディタのカメラで再生する
