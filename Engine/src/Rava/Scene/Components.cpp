@@ -39,6 +39,7 @@ void RigidBody::CreateActor(Entity& entity) {
 	}
 
 	glm::vec3 lower{}, upper{};
+	physx::PxShape* shape = nullptr;
 	MeshModel* meshModel = nullptr;
 	float width                = 1.0f;
 	if (entity.HasComponent<Component::Model>()) {
@@ -67,27 +68,27 @@ void RigidBody::CreateActor(Entity& entity) {
 			} else {
 				box = physx::PxBoxGeometry(0.5f, 0.5f, 0.5f);
 			}
-			physx::PxRigidActorExt::createExclusiveShape(*actor, box, *material, flags);
+			shape = physx::PxRigidActorExt::createExclusiveShape(*actor, box, *material, flags);
 			break;
 		}
 		case PhysicsSystem::ColliderType::Sphere: {
-			physx::PxRigidActorExt::createExclusiveShape(*actor, physx::PxSphereGeometry(width / 2.0f), *material, flags);
+			shape = physx::PxRigidActorExt::createExclusiveShape(*actor, physx::PxSphereGeometry(width / 2.0f), *material, flags);
 			break;
 		}
 		case PhysicsSystem::ColliderType::Capsule: {
 			if (hasModel) {
-				physx::PxRigidActorExt::createExclusiveShape(
+				shape = physx::PxRigidActorExt::createExclusiveShape(
 					*actor, physx::PxCapsuleGeometry(width / 2.0f, upper.y - lower.y - width), *material, flags
 				);
 			} else {
-				physx::PxRigidActorExt::createExclusiveShape(
+				shape = physx::PxRigidActorExt::createExclusiveShape(
 					*actor, physx::PxCapsuleGeometry(width / 2.0f, 1.0f), *material, flags
 				);
 			}
 			break;
 		}
 		case PhysicsSystem::ColliderType::Plane: {
-			auto shape = physx::PxRigidActorExt::createExclusiveShape(*actor, physx::PxPlaneGeometry(), *material, flags);
+			shape = physx::PxRigidActorExt::createExclusiveShape(*actor, physx::PxPlaneGeometry(), *material, flags);
 			shape->setLocalPose(physx::PxTransformFromPlaneEquation(physx::PxPlane(ToVec3(meshModel->GetVertices()[0].normal), 0.0f)));
 			break;
 		}
@@ -103,6 +104,18 @@ void RigidBody::CreateActor(Entity& entity) {
 			physx::PxTriangleMeshGeometry meshGeometry(triangleMesh, physx::PxMeshScale(ToVec3(entity.GetScale())));
 			physx::PxRigidActorExt::createExclusiveShape(*actor, meshGeometry, *material, flags);
 			break;
+		}
+	}
+
+	// The origin of a model can be anywhere, such as at its feet, so move these shapes to the center of the model.
+	// The other shapes are made from the vertices, which are at the right place already.
+	bool isCentered = shapeType == PhysicsSystem::ColliderType::Box || shapeType == PhysicsSystem::ColliderType::Sphere
+				   || shapeType == PhysicsSystem::ColliderType::Capsule;
+	if (hasModel && isCentered) {
+		const physx::PxTransform center(ToVec3(entity.GetScale() * (lower + upper) / 2.0f));
+		shape->setLocalPose(center);
+		if (isDynamic) {
+			static_cast<physx::PxRigidDynamic*>(actor.get())->setCMassLocalPose(center);
 		}
 	}
 
