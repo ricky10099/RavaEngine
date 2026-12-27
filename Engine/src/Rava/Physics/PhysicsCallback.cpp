@@ -53,11 +53,9 @@ void PhysicsEventCallback::onTrigger(physx::PxTriggerPair* pairs, physx::PxU32 c
 
 		if (entityA && entityB) {
 			if (pair.status & physx::PxPairFlag::eNOTIFY_TOUCH_FOUND) {
-				entityA->OnTriggerEnter(entityB);
-				entityB->OnTriggerEnter(entityA);
+				m_events.push_back({&Entity::OnTriggerEnter, entityA, entityB});
 			} else if (pair.status & physx::PxPairFlag::eNOTIFY_TOUCH_LOST) {
-				entityA->OnTriggerExit(entityB);
-				entityB->OnTriggerExit(entityA);
+				m_events.push_back({&Entity::OnTriggerExit, entityA, entityB});
 			}
 		}
 	}
@@ -66,6 +64,11 @@ void PhysicsEventCallback::onTrigger(physx::PxTriggerPair* pairs, physx::PxU32 c
 void PhysicsEventCallback::onContact(
 	const physx::PxContactPairHeader& pairHeader, const physx::PxContactPair* pairs, physx::PxU32 nbPairs
 ) {
+	// the end of a contact because an actor was removed, which does not exist anymore
+	if (pairHeader.flags & (physx::PxContactPairHeaderFlag::eREMOVED_ACTOR_0 | physx::PxContactPairHeaderFlag::eREMOVED_ACTOR_1)) {
+		return;
+	}
+
 	for (physx::PxU32 i = 0; i < nbPairs; ++i) {
 		auto& pair = pairs[i];
 
@@ -74,16 +77,25 @@ void PhysicsEventCallback::onContact(
 
 		if (entityA && entityB) {
 			if (pair.events & physx::PxPairFlag::eNOTIFY_TOUCH_FOUND) {
-				entityA->OnContactEnter(entityB);
-				entityB->OnContactEnter(entityA);
+				m_events.push_back({&Entity::OnContactEnter, entityA, entityB});
 			} else if (pair.events & physx::PxPairFlag::eNOTIFY_TOUCH_PERSISTS) {
-				entityA->OnContactStay(entityB);
-				entityB->OnContactStay(entityA);
+				m_events.push_back({&Entity::OnContactStay, entityA, entityB});
 			} else if (pair.events & physx::PxPairFlag::eNOTIFY_TOUCH_LOST) {
-				entityA->OnContactExit(entityB);
-				entityB->OnContactExit(entityA);
+				m_events.push_back({&Entity::OnContactExit, entityA, entityB});
 			}
 		}
+	}
+}
+
+void PhysicsEventCallback::SendEvents() {
+	const std::vector<Event> events = std::exchange(m_events, {});
+	for (const auto& [function, entityA, entityB] : events) {
+		// Both get the event even if the first one destroys something, but nothing is sent for it after that.
+		if (entityA->IsDestroyed() || entityB->IsDestroyed()) {
+			continue;
+		}
+		(entityA->*function)(entityB);
+		(entityB->*function)(entityA);
 	}
 }
 }  // namespace Rava

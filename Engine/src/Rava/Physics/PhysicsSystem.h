@@ -5,14 +5,18 @@
 namespace Rava {
 class MeshModel;
 class Scene;
+class Entity;
 
 class PhysicsErrorCallback : public physx::PxErrorCallback {
    public:
 	virtual void reportError(physx::PxErrorCode::Enum code, const char* msg, const char* file, int line) override;
 };
 
+// PhysX does not allow changes of the scene while it reports events, so they are kept until it is finished.
 class PhysicsEventCallback : public physx::PxSimulationEventCallback {
    public:
+	void SendEvents();  // to the entities, which can do anything then
+
 	virtual void onTrigger(physx::PxTriggerPair* pairs, physx::PxU32 count) override;
 	virtual void onContact(const physx::PxContactPairHeader& pairHeader, const physx::PxContactPair* pairs, physx::PxU32 nbPairs)
 		override;
@@ -20,6 +24,14 @@ class PhysicsEventCallback : public physx::PxSimulationEventCallback {
 	virtual void onConstraintBreak(physx::PxConstraintInfo*, physx::PxU32) override {}
 	virtual void onWake(physx::PxActor**, physx::PxU32) override {}
 	virtual void onSleep(physx::PxActor**, physx::PxU32) override {}
+
+   private:
+	struct Event {
+		void (Entity::*function)(Entity* other);
+		Entity* entityA;
+		Entity* entityB;
+	};
+	std::vector<Event> m_events;
 };
 
 class PhysicsSystem {

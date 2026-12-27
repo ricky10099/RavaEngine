@@ -71,6 +71,18 @@ Scene and entity classes used in a scene file have to be registered in `Register
 
 シーンファイルで使うシーンとエンティティのクラスは、`StartScene.cpp`の`RegisterTypes()`で登録する必要がある。
 
+The code of a scene can create and destroy entities and load another scene at any time, such as in `Update`, `OnTriggerEnter` or `onClick`. Entities are removed, and the scene is changed, when that code is finished.
+
+シーンのコードでは、`Update`、`OnTriggerEnter`、`onClick`などでいつでもエンティティの作成と破棄、別のシーンの読み込みができる。エンティティの削除とシーンの切り替えは、そのコードが終わってから行われる。
+
+```cpp
+void Coin::OnTriggerEnter(Rava::Entity* other) {
+	Destroy();
+}
+
+Rava::Engine::s_Instance->LoadScene(Rava::SceneSerializer::Load("Assets/Scenes/GameScene.json"));
+```
+
 ## Compiling Shader
 The Vulkan SDK is required. The shaders in `Engine/Shaders` are compiled when building in Visual Studio.
 

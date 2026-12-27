@@ -13,13 +13,15 @@ struct RigidBody;
 
 //class Scene;
 class Entity {
+	friend class Scene;
+
    public:
 	Entity() = delete;
 	Entity(entt::entity entity, Scene* scene, std::string_view name = "Empty Entity");
 	Entity(const Entity& other) = default;
 	~Entity()                   = default;
 
-	virtual void Init(){};
+	virtual void Init(){};  // when the scene is loaded, or at the end of the update that created the entity
 	virtual void Update(){};
 
 	virtual void OnTriggerEnter(Entity* other) {}
@@ -27,6 +29,11 @@ class Entity {
 	virtual void OnContactEnter(Entity* other);
 	virtual void OnContactStay(Entity* other) {}
 	virtual void OnContactExit(Entity* other) {}
+
+	// Removes the entity from the scene. It stays until the running Update or event of the game is finished.
+	// After that, only IsDestroyed can be used by whoever still has a pointer to it.
+	void Destroy();
+	bool IsDestroyed() const { return m_isDestroyed; }
 
 	void SetName(std::string_view name);
 
@@ -81,5 +88,9 @@ class Entity {
 	Scene* m_scene = nullptr;
 
 	bool m_isVisible = true;
+
+   private:
+	bool m_isInitialized = false;
+	bool m_isDestroyed   = false;
 };
 }  // namespace Rava

@@ -19,6 +19,7 @@ class Scene {
 	virtual void Update(){};
 	virtual void Exit(){};
 
+	// Can be used at any time. While the game runs, the first Update of the entity is in the next frame.
 	template <typename T>
 	Shared<T> CreateEntity(std::string_view name) {
 		static_assert(std::is_base_of_v<Entity, T>, "T must be derived from Entity");
@@ -29,6 +30,7 @@ class Scene {
 	}
 
 	void DestroyEntity(u32 index);
+	void DestroyEntity(Entity& entity);
 
 	// For Init, which runs after the entities of the scene file are created.
 	// nullptr, with an error in the log, when there is no entity of that name and class.
@@ -58,7 +60,12 @@ class Scene {
 	std::vector<Shared<Entity>> m_entities;
 
    private:
+	bool m_isUpdating = false;  // the code of the game is running, so the list of entities must not get shorter
+
 	void CreatePhysXScene();
+	void InitNewEntities();
+	void UpdateEntities();
+	void RemoveDestroyedEntities();
 	Shared<Entity> FindEntityByName(std::string_view name);
 
 	void ClearScene() {

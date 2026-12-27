@@ -170,5 +170,7 @@ void PhysicsSystem::Update(Scene* scene, float deltaTime) const {
 		transform.rotation            = glm::eulerAngles(ToQuat(pose.q)) + rigidBody.offset.rotation;
 		rigidBody.syncedPose          = rigidBody.GetPose(transform);
 	}
+
+	m_physicsCallback->SendEvents();  // after the transforms are written, so that the game can change them
 }
 }  // namespace Rava

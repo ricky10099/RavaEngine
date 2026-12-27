@@ -28,11 +28,13 @@ class Engine {
 
 	void Run();
 
-	void LoadScene(Unique<Scene> scene);
+	void LoadScene(Unique<Scene> scene);  // in the code of a scene, the change waits until that code is finished
 	void AttachLayer(Unique<EngineLayer> layer);
 	void Play();
 	void Stop();  // also resets the scene to what it was before Play
-	const std::string& GetPlayText() const { return m_playText; }  // the scene before Play, as text
+	// The scene before Play, as text. The game can load other scenes, and Stop goes back to this one.
+	const std::string& GetPlayText() const { return m_playText; }
+	const std::string& GetPlayFilePath() const { return m_playFilePath; }
 
 	bool IsPlaying() const { return m_isPlaying; }
 	float GetGamma() const { return m_gamma; }
@@ -65,9 +67,14 @@ class Engine {
 	PhysicsSystem m_physicsSystem;
 	UISystem m_uiSystem;
 	Unique<Scene> m_currentScene = nullptr;
+	Unique<Scene> m_nextScene    = nullptr;  // waits for the running code of the current one
 	Unique<EngineLayer> m_layer  = nullptr;
 	bool m_isPlaying             = true;
 	std::string m_playText;
+	std::string m_playFilePath;
+	// A scene class that is not registered builds the scene in code, which the text does not have.
+	bool m_isPlaySceneInCode  = false;
+	Unique<Scene> m_playScene = nullptr;  // such a scene, after the game loaded another one
 
 	glm::vec2 m_viewportPosition{0.0f};
 	bool m_isMouseOverViewport = false;
@@ -92,6 +99,8 @@ class Engine {
 	void UpdateUI();
 	void UpdatePhysics();
 	void UpdateSceneAndEntities();
+	void RunSceneCode(const std::function<void()>& code);
+	void ChangeScene(Unique<Scene> scene);
 	void UpdateSceneCamera();
 	void UpdateRigidBodyTransform();
 };

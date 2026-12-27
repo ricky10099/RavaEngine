@@ -6,8 +6,44 @@
 
 namespace Rava {
 void Scene::DestroyEntity(u32 index) {
-	m_registry.destroy(m_entities[index]->GetEntityID());
-	m_entities.erase(m_entities.begin() + index);
+	DestroyEntity(*m_entities[index]);
+}
+
+void Scene::DestroyEntity(Entity& entity) {
+	entity.m_isDestroyed = true;
+	if (!m_isUpdating) {
+		RemoveDestroyedEntities();
+	}
+}
+
+void Scene::RemoveDestroyedEntities() {
+	std::erase_if(m_entities, [this](const Shared<Entity>& entity) {
+		if (entity->m_isDestroyed) {
+			m_registry.destroy(entity->GetEntityID());
+		}
+		return entity->m_isDestroyed;
+	});
+}
+
+void Scene::InitNewEntities() {
+	// by index, because Init can create more entities
+	for (size_t i = 0; i < m_entities.size(); ++i) {
+		Shared<Entity> entity = m_entities[i];
+		if (!entity->m_isInitialized && !entity->m_isDestroyed) {
+			entity->m_isInitialized = true;
+			entity->Init();
+		}
+	}
+}
+
+void Scene::UpdateEntities() {
+	// by index, because Update can create more entities
+	for (size_t i = 0; i < m_entities.size(); ++i) {
+		Shared<Entity> entity = m_entities[i];
+		if (entity->m_isInitialized && !entity->m_isDestroyed) {
+			entity->Update();
+		}
+	}
 }
 
 Shared<Entity> Scene::FindEntityByName(std::string_view name) {

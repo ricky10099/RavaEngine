@@ -78,24 +78,44 @@ void Engine::LoadScene(Unique<Scene> scene) {
 	if (!scene) {
 		return;  // it failed to load, keep the current one
 	}
+	if (m_currentScene && m_currentScene->m_isUpdating) {
+		m_nextScene = std::move(scene);
+	} else {
+		ChangeScene(std::move(scene));
+	}
+}
+
+void Engine::ChangeScene(Unique<Scene> scene) {
 	if (m_currentScene) {
 		vkDeviceWaitIdle(VKContext->GetLogicalDevice());
 		m_physicsSystem.DisconnectPVD();
 		m_currentScene->ClearScene();
+		if (m_isPlaying && m_isPlaySceneInCode && !m_playScene) {
+			m_playScene = std::move(m_currentScene);
+		}
 		m_currentScene.reset();
 	}
 	m_currentScene = std::move(scene);
 	m_accumulator  = 0.0f;
 	ENGINE_INFO("Initializing {0}", m_currentScene->GetName());
 	m_currentScene->CreatePhysXScene();
-	m_currentScene->Init();
-	// Init can create more entities
-	for (size_t i = 0; i < m_currentScene->m_entities.size(); ++i) {
-		Shared<Entity> entity = m_currentScene->m_entities[i];
-		entity->Init();
-	}
+	RunSceneCode([this] { m_currentScene->Init(); });
 	if (m_layer) {
 		m_layer->SceneLoaded();
+	}
+}
+
+// Everything of the game that can create or destroy entities or load a scene has to run in here.
+// The entities and the scene are still in use while it runs, so they are removed after it.
+void Engine::RunSceneCode(const std::function<void()>& code) {
+	m_currentScene->m_isUpdating = true;
+	code();
+	m_currentScene->InitNewEntities();
+	m_currentScene->m_isUpdating = false;
+
+	m_currentScene->RemoveDestroyedEntities();
+	if (m_nextScene) {
+		ChangeScene(std::move(m_nextScene));
 	}
 }
 
@@ -110,11 +130,11 @@ void Engine::AttachLayer(Unique<EngineLayer> layer) {
 
 void Engine::Play() {
 	// Load the scene from its text, so that Init sees what was changed in the editor.
-	// A scene class that is not registered builds the scene in code, so it is only built again by Stop.
-	m_playText.clear();
-	if (!TypeRegistry::GetSceneType(*m_currentScene).empty()) {
-		m_playText = SceneSerializer::ToText(*m_currentScene);
-		LoadScene(SceneSerializer::FromText(m_playText, m_currentScene->GetFilePath()));
+	m_playText          = SceneSerializer::ToText(*m_currentScene);
+	m_playFilePath      = m_currentScene->GetFilePath();
+	m_isPlaySceneInCode = TypeRegistry::GetSceneType(*m_currentScene).empty();
+	if (!m_isPlaySceneInCode) {
+		LoadScene(SceneSerializer::FromText(m_playText, m_playFilePath));
 	}
 
 	m_isPlaying = true;
@@ -128,15 +148,16 @@ void Engine::Stop() {
 	m_physicsSystem.DisconnectPVD();
 	vkDeviceWaitIdle(VKContext->GetLogicalDevice());
 
-	if (!m_playText.empty()) {
-		LoadScene(SceneSerializer::FromText(m_playText, m_currentScene->GetFilePath()));
-		return;
+	if (!m_isPlaySceneInCode) {
+		LoadScene(SceneSerializer::FromText(m_playText, m_playFilePath));
+	} else if (m_playScene) {
+		LoadScene(std::move(m_playScene));
+	} else {
+		// build the scene again from the beginning
+		m_currentScene->ClearScene();
+		auto scene = std::move(m_currentScene);
+		LoadScene(std::move(scene));
 	}
-
-	// build the scene again from the beginning
-	m_currentScene->ClearScene();
-	auto scene = std::move(m_currentScene);
-	LoadScene(std::move(scene));
 }
 
 void Engine::UpdateTitleFPS(std::chrono::steady_clock::time_point newTime) {
@@ -164,31 +185,32 @@ void Engine::UpdateUI() {
 	isMouseOver &= showUI;
 
 	const VkExtent2D extent = m_renderer.GetSceneExtent();
-	m_uiSystem.Update(
-		m_currentScene->GetRegistry(),
-		{extent.width, extent.height},
-		Input::GetMousePosition() - m_viewportPosition,
-		isMouseOver
-	);
+	RunSceneCode([&] {
+		m_uiSystem.Update(
+			m_currentScene->GetRegistry(),
+			{extent.width, extent.height},
+			Input::GetMousePosition() - m_viewportPosition,
+			isMouseOver
+		);
+	});
 }
 
 void Engine::UpdatePhysics() {
-	UpdateRigidBodyTransform();  // moves made since the last frame, such as in input callbacks
-
 	// After a long frame, drop the time that cannot be caught up instead of slowing down the next frames as well.
 	m_accumulator = glm::min(m_accumulator + m_timestep, MAX_PHYSICS_STEPS * PHYSICS_TIMESTEP);
 
 	while (m_accumulator >= PHYSICS_TIMESTEP) {
-		m_physicsSystem.Update(m_currentScene.get(), PHYSICS_TIMESTEP);
 		m_accumulator -= PHYSICS_TIMESTEP;
+		UpdateRigidBodyTransform();  // moves made since the last step, such as by the game or in its events
+		RunSceneCode([this] { m_physicsSystem.Update(m_currentScene.get(), PHYSICS_TIMESTEP); });
 	}
 }
 
 void Engine::UpdateSceneAndEntities() {
-	m_currentScene->Update();
-	for (auto& entity : m_currentScene->GetAllEntities()) {
-		entity->Update();
-	}
+	RunSceneCode([this] {
+		m_currentScene->Update();
+		m_currentScene->UpdateEntities();
+	});
 }
 
 void Engine::UpdateSceneCamera() {

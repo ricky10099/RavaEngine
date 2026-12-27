@@ -114,6 +114,7 @@ class Editor : public EngineLayer {
 	void OpenScene(const std::string& filePath);
 	bool SaveScene(bool chooseFile);
 	std::string GetSceneText();
+	const std::string& GetSceneFilePath() const;  // of the same scene
 	bool HasUnsavedChanges() { return GetSceneText() != m_savedText; }
 	static void WindowCloseCallback(GLFWwindow* window);
 

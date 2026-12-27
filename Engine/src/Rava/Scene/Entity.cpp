@@ -31,6 +31,10 @@ void Entity::OnContactEnter(Entity* other) {
 	ENGINE_TRACE("OnContactEnter({0})", other->GetComponent<Component::Name>()->data);
 }
 
+void Entity::Destroy() {
+	m_scene->DestroyEntity(*this);
+}
+
 void Entity::SetName(std::string_view name) {
 	GetComponent<Component::Name>()->SetName(name);
 }

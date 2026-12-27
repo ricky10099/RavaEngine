@@ -346,7 +346,8 @@ void Editor::SceneLoaded() {
 	m_selectedElement = nullptr;
 	m_canvasEntity    = nullptr;
 	m_elementDrag     = {};
-	if (!m_isChangingPlay) {
+	// the game can load another scene while playing
+	if (m_state == EditorState::Edit && !m_isChangingPlay) {
 		m_savedText = SceneSerializer::ToText(*m_engine.GetCurrentScene());
 	}
 }
@@ -399,7 +400,7 @@ void Editor::DrawFilePopups(Scene* scene) {
 	}
 	ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2{0.5f, 0.5f});
 	if (ImGui::BeginPopupModal(unsavedTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-		const std::string& filePath = scene->GetFilePath();
+		const std::string& filePath = GetSceneFilePath();
 		ImGui::Text("Save the changes to %s?", filePath.empty() ? "the new scene" : filePath.c_str());
 
 		const bool save     = ImGui::Button("Save");
@@ -505,7 +506,7 @@ void Editor::OpenScene(const std::string& filePath) {
 // Returns false when the scene is not saved.
 bool Editor::SaveScene(bool chooseFile) {
 	Scene* scene         = m_engine.GetCurrentScene();
-	std::string filePath = scene->GetFilePath();
+	std::string filePath = GetSceneFilePath();
 	if (chooseFile || filePath.empty()) {
 		std::filesystem::create_directories(SCENES_DIR);
 		if (filePath.empty()) {
@@ -534,17 +535,39 @@ bool Editor::SaveScene(bool chooseFile) {
 
 // The scene as it is edited, not as it is while playing.
 std::string Editor::GetSceneText() {
-	if (m_state != EditorState::Edit && !m_engine.GetPlayText().empty()) {
+	if (m_state != EditorState::Edit) {
 		return m_engine.GetPlayText();
 	}
 	return SceneSerializer::ToText(*m_engine.GetCurrentScene());
 }
 
+const std::string& Editor::GetSceneFilePath() const {
+	return m_state != EditorState::Edit ? m_engine.GetPlayFilePath() : m_engine.GetCurrentScene()->GetFilePath();
+}
+
 void Editor::SetPlaying(EditorState state) {
-	// The scene is created again, so find the selected entity by its place in the list.
-	auto& entities       = m_engine.GetCurrentScene()->GetAllEntities();
-	size_t selectedIndex = std::find(entities.begin(), entities.end(), m_selectedEntity) - entities.begin();
-	size_t canvasIndex   = std::find(entities.begin(), entities.end(), m_canvasEntity) - entities.begin();
+	if (m_selectedEntity && m_selectedEntity->IsDestroyed()) {
+		m_selectedEntity = nullptr;  // by the game, since the last frame
+	}
+
+	// The scene is created again, so find the selected entity by its place in the list. The list can also be another one
+	// after playing, because the game can create and destroy entities. Then find it by its name.
+	const auto getPlace = [this](const Shared<Entity>& entity) {
+		const auto& entities = m_engine.GetCurrentScene()->GetAllEntities();
+		const auto found     = std::ranges::find(entities, entity);
+		return std::pair(found - entities.begin(), found == entities.end() ? "" : entity->GetName());
+	};
+	const auto findEntity = [this](const auto& place) -> Shared<Entity> {
+		const auto& [index, name] = place;
+		const auto& entities      = m_engine.GetCurrentScene()->GetAllEntities();
+		if (index < std::ssize(entities) && entities[index]->GetName() == name) {
+			return entities[index];
+		}
+		const auto found = std::ranges::find(entities, name, &Entity::GetName);
+		return found == entities.end() ? nullptr : *found;
+	};
+	const auto selectedPlace = getPlace(m_selectedEntity);
+	const auto canvasPlace   = getPlace(m_canvasEntity);
 
 	size_t selectedElement = 0;
 	const bool hasElement  = GetSelectedElement() != nullptr;
@@ -565,16 +588,11 @@ void Editor::SetPlaying(EditorState state) {
 	}
 	m_isChangingPlay = false;
 
-	auto& newEntities = m_engine.GetCurrentScene()->GetAllEntities();
-	if (canvasIndex < newEntities.size()) {
-		m_canvasEntity = newEntities[canvasIndex];
-	}
-	if (selectedIndex < newEntities.size()) {
-		m_selectedEntity = newEntities[selectedIndex];
-		if (hasElement && m_selectedEntity->HasComponent<Component::Canvas>()) {
-			const auto& elements = m_selectedEntity->GetComponent<Component::Canvas>()->elements;
-			m_selectedElement    = selectedElement < elements.size() ? elements[selectedElement].get() : nullptr;
-		}
+	m_canvasEntity   = findEntity(canvasPlace);
+	m_selectedEntity = findEntity(selectedPlace);
+	if (hasElement && m_selectedEntity && m_selectedEntity->HasComponent<Component::Canvas>()) {
+		const auto& elements = m_selectedEntity->GetComponent<Component::Canvas>()->elements;
+		m_selectedElement    = selectedElement < elements.size() ? elements[selectedElement].get() : nullptr;
 	}
 }
 
