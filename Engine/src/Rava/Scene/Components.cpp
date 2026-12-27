@@ -1,24 +1,28 @@
 #include "ravapch.h"
 
 #include "Rava/Scene/Components.h"
+#include "Rava/Resources/Skeleton.h"
 
 namespace Rava::Component {
+namespace {
+glm::vec3 GetScale(const glm::mat4& matrix) {
+	const glm::vec3 scale{glm::length(matrix[0]), glm::length(matrix[1]), glm::length(matrix[2])};
+	return glm::determinant(glm::mat3(matrix)) < 0.0f ? -scale : scale;  // it can be mirrored
+}
+
+glm::mat4 RemoveScale(const glm::mat4& matrix) {
+	const glm::vec3 scale = GetScale(matrix);
+	const bool hasZero    = scale.x == 0.0f || scale.y == 0.0f || scale.z == 0.0f;
+	return hasZero ? matrix : glm::scale(matrix, 1.0f / scale);
+}
+}  // namespace
+
 Transform Transform::FromMatrix(const glm::mat4& matrix) {
 	Transform transform;
 	transform.position = glm::vec3(matrix[3]);
-
-	glm::mat3 axes(matrix);
-	for (int i = 0; i < 3; ++i) {
-		transform.scale[i] = glm::length(axes[i]);
-	}
-	if (glm::determinant(axes) < 0.0f) {
-		transform.scale = -transform.scale;  // it is mirrored
-	}
+	transform.scale    = GetScale(matrix);
 	if (transform.scale.x != 0.0f && transform.scale.y != 0.0f && transform.scale.z != 0.0f) {
-		for (int i = 0; i < 3; ++i) {
-			axes[i] /= transform.scale[i];
-		}
-		transform.rotation = glm::eulerAngles(glm::quat_cast(axes));
+		transform.rotation = glm::eulerAngles(glm::quat_cast(glm::mat3(RemoveScale(matrix))));
 	}
 	return transform;
 }
@@ -35,7 +39,28 @@ Transform GetWorldTransform(const entt::registry& registry, entt::entity entity)
 
 glm::mat4 GetParentMatrix(const entt::registry& registry, entt::entity entity) {
 	const auto* parent = registry.try_get<Parent>(entity);
-	return parent ? GetWorldMatrix(registry, parent->entity->GetEntityID()) : glm::mat4(1.0f);
+	if (!parent) {
+		return glm::mat4(1.0f);
+	}
+
+	const entt::entity parentEntity = parent->entity->GetEntityID();
+	const glm::mat4 matrix          = GetWorldMatrix(registry, parentEntity);
+	const auto* model               = parent->bone.empty() ? nullptr : registry.try_get<Model>(parentEntity);
+	const Bone* bone                = model ? model->FindBone(parent->bone) : nullptr;
+	if (!bone) {
+		return matrix;
+	}
+	// The bones of a file can have any scale, such as 0.01, which is not for the things that follow them.
+	return matrix * RemoveScale(model->offset.GetTransform() * bone->globalTransform);
+}
+
+const Bone* Model::FindBone(const std::string& name) const {
+	if (!HasSkeleton()) {
+		return nullptr;
+	}
+	const auto skeleton = model->GetSkeleton();
+	const auto found    = skeleton->boneMap.find(name);
+	return found == skeleton->boneMap.end() ? nullptr : &skeleton->bones[found->second];
 }
 
 RigidBody::RigidBody(

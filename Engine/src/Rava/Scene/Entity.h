@@ -51,6 +51,10 @@ class Entity {
 	// false, with an error in the log, when that is not possible, such as when the parent is a child of this entity.
 	bool SetParent(Entity* parent);
 	bool SetParent(const Shared<Entity>& parent) { return SetParent(parent.get()); }
+	// Follows a bone of the model of the parent, such as a sword in a hand. It is put at the bone, in the same direction,
+	// so SetPosition and SetRotation are from there. An empty name follows the parent itself, as above.
+	bool SetParent(Entity* parent, const std::string& bone);
+	bool SetParent(const Shared<Entity>& parent, const std::string& bone) { return SetParent(parent.get(), bone); }
 	void DetachParent();  // it also stays where it is
 	bool CanHaveParent(const Entity* parent) const;
 	Entity* GetParent() const;  // nullptr when it has none

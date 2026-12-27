@@ -6,6 +6,7 @@
 
 namespace Rava {
 class ModelLoader;
+struct Bone;
 struct Skeleton;
 struct Vertex {
 	glm::vec3 position{};

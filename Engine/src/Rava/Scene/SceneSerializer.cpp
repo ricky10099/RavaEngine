@@ -513,7 +513,15 @@ void LoadParent(const Json& json, Scene& scene, Entity& entity) {
 	if (!entity.CanHaveParent(parent)) {
 		throw std::runtime_error("the entity " + std::to_string(index) + " of the list cannot be its parent");
 	}
-	entity.AddComponent<Component::Parent>(parent);  // SetParent would change the Transform
+	std::string bone;
+	Read(json, "bone", bone);
+	if (!bone.empty()) {
+		const auto* model = scene.GetRegistry().try_get<Component::Model>(parent->GetEntityID());
+		if (!model || !model->FindBone(bone)) {
+			ENGINE_WARN("{0} has no bone {1}, so {2} follows it without a bone", parent->GetName(), bone, entity.GetName());
+		}
+	}
+	entity.AddComponent<Component::Parent>(parent, bone);  // SetParent would change the Transform
 }
 }  // namespace
 
@@ -543,6 +551,10 @@ std::string SceneSerializer::ToText(Scene& scene) {
 		if (const Entity* parent = entity->GetParent()) {
 			// names can be used more than once, so it is the place in this list, from 0
 			entityJson["parent"] = std::ranges::find(entities, parent, &Shared<Entity>::get) - entities.begin();
+			const auto& bone     = entity->GetComponent<Component::Parent>()->bone;
+			if (!bone.empty()) {
+				entityJson["bone"] = bone;
+			}
 		}
 
 		Json components = Json::object();

@@ -120,6 +120,7 @@ class Editor : public EngineLayer {
 	static void WindowCloseCallback(GLFWwindow* window);
 
 	void SetPlaying(EditorState state);
+	static void DrawBoneCombo(Entity& entity);
 	void DrawRigidBody(Shared<Entity> entity);
 	void DrawCanvas(Shared<Entity> entity);
 	void DrawElementList(std::vector<Unique<UIElement>>& elements);

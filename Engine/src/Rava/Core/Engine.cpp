@@ -60,8 +60,8 @@ void Engine::Run() {
 			canvasView = {};
 			m_layer->Organize(m_currentScene.get());
 		}
-		UpdateRigidBodyTransform();
 		m_renderer.UpdateAnimations(m_currentScene->GetRegistry());
+		UpdateRigidBodyTransform();  // after the bones, because a collider can follow one
 		m_renderer.RenderpassEntities(m_currentScene->GetRegistry(), m_mainCamera);
 		m_renderer.RenderEntities(m_currentScene.get());
 		m_renderer.RenderEnv(m_currentScene->GetRegistry());

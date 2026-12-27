@@ -63,6 +63,7 @@ struct Transform {
 // The entity moves with another one. It is added by Entity::SetParent.
 struct Parent {
 	Entity* entity = nullptr;  // destroying it also destroys the entity with this component
+	std::string bone;          // of the model of the parent, such as a hand. Empty follows the parent itself
 };
 
 // Where the entity is in the world, together with its parents. Without a parent it is the same as its Transform.
@@ -82,6 +83,7 @@ struct Model {
 		: model(MeshModel::CreateMeshModelFromFile(path))
 		, filePath(path) {}
 	bool HasSkeleton() const { return model && model->HasSkeleton(); }
+	const Bone* FindBone(const std::string& name) const;  // nullptr when there is none
 	void SetOffsetPosition(const glm::vec3& pos) { offset.position = pos; }
 	void SetOffsetRotation(const glm::vec3& rot) { offset.rotation = rot; }
 	void SetOffsetScale(const glm::vec3& scale) { offset.scale = scale; }

@@ -18,6 +18,7 @@
 #include "Rava/Scene/Components.h"
 #include "Rava/Scene/Entity.h"
 #include "Rava/Scene/Camera.h"
+#include "Rava/Resources/Skeleton.h"
 #include "Rava/Core/Input.h"
 #include "Rava/Core/Window.h"
 #include "Rava/UI/Font.h"
@@ -1378,6 +1379,8 @@ void Editor::DrawComponents(Shared<Entity> entity) {
 			ImGui::SameLine();
 			if (ImGui::Button("Detach")) {
 				entity->DetachParent();
+			} else {
+				DrawBoneCombo(*entity);
 			}
 		},
 		false
@@ -1508,6 +1511,49 @@ void Editor::DrawComponents(Shared<Entity> entity) {
 
 	DrawRigidBody(entity);
 	DrawCanvas(entity);
+}
+
+// The entity has a parent.
+void Editor::DrawBoneCombo(Entity& entity) {
+	Entity* parent         = entity.GetParent();
+	const auto* model      = parent->HasComponent<Component::Model>() ? parent->GetComponent<Component::Model>() : nullptr;
+	const bool hasSkeleton = model && model->HasSkeleton();
+	const std::string bone = entity.GetComponent<Component::Parent>()->bone;
+	if (!hasSkeleton && bone.empty()) {
+		return;
+	}
+
+	const bool isFound        = model && model->FindBone(bone);
+	const std::string preview = bone.empty() ? "None" : isFound ? bone : bone + " (not found)";
+	if (ImGui::BeginCombo("Bone", preview.c_str(), ImGuiComboFlags_HeightLarge)) {
+		if (ImGui::Selectable("None", bone.empty())) {
+			entity.SetParent(parent);
+		}
+		if (hasSkeleton) {
+			const auto skeleton = model->model->GetSkeleton();
+			const auto& bones   = skeleton->bones;
+			// every bone is below its parent
+			const std::function<void(i32, int)> drawChildren = [&](i32 parentIndex, int depth) {
+				for (i32 i = 0; i < std::ssize(bones); ++i) {
+					if (bones[i].parentIndex != parentIndex) {
+						continue;
+					}
+					const std::string& name = bones[i].name;
+					if (!name.empty()) {  // the root of the file has no name
+						ImGui::PushID(i);
+						if (ImGui::Selectable((std::string(depth * 2, ' ') + name).c_str(), name == bone)) {
+							entity.SetParent(parent, name);
+						}
+						ImGui::PopID();
+					}
+					drawChildren(i, name.empty() ? depth : depth + 1);
+				}
+			};
+			drawChildren(NO_PARENT, 0);
+		}
+		ImGui::EndCombo();
+	}
+	ImGui::SetItemTooltip("Follows this bone of the model of the parent, such as a sword in a hand");
 }
 
 void Editor::DrawCanvas(Shared<Entity> entity) {

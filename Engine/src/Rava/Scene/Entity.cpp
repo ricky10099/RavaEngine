@@ -79,13 +79,29 @@ bool Entity::CanHaveParent(const Entity* parent) const {
 }
 
 bool Entity::SetParent(Entity* parent) {
+	return SetParent(parent, "");
+}
+
+bool Entity::SetParent(Entity* parent, const std::string& bone) {
 	if (!CanHaveParent(parent)) {
 		ENGINE_ERROR("{0} cannot be the parent of {1}", parent ? parent->GetName() : "nullptr", GetName());
 		return false;
 	}
+	if (!bone.empty()) {
+		const auto* model = m_scene->GetRegistry().try_get<Component::Model>(parent->m_entity);
+		if (!model || !model->FindBone(bone)) {
+			ENGINE_ERROR("{0} has no bone {1} for {2}", parent->GetName(), bone, GetName());
+			return false;
+		}
+	}
+
 	const glm::mat4 matrix = GetWorldMatrix();
-	m_scene->GetRegistry().emplace_or_replace<Component::Parent>(m_entity, parent);
+	m_scene->GetRegistry().emplace_or_replace<Component::Parent>(m_entity, parent, bone);
 	SetWorldMatrix(matrix);
+	if (!bone.empty()) {
+		SetPosition(glm::vec3(0.0f));
+		SetRotation(glm::vec3(0.0f));
+	}
 	return true;
 }
 
