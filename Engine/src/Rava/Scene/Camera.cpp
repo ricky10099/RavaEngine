@@ -66,7 +66,7 @@ void Camera::SetOrthographicProjection(float left, float right, float top, float
 }
 
 void Camera::SetOrthographicProjection3D(float left, float right, float top, float bottom, float zNear, float zFar) {
-	m_projectionMatrix = glm::ortho(-left, -right, bottom, top, zNear, zFar);
+	m_projectionMatrix = glm::ortho(left, right, bottom, top, zNear, zFar);
 }
 
 void Camera::SetViewTarget(glm::vec3 position, glm::vec3 target, glm::vec3 up) {
