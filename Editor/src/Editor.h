@@ -18,6 +18,7 @@ class Editor : public EngineLayer {
 
 	void Init(VkRenderPass renderPass, u32 imageCount) override;
 	void ViewportRecreated(VkImageView viewportImage) override;
+	void CanvasImageRecreated(VkImageView canvasImage) override;
 	void SceneLoaded() override;
 
 	void Update() override;
@@ -71,6 +72,30 @@ class Editor : public EngineLayer {
 	Shared<Entity> m_selectedEntity = nullptr;
 	int m_gizmoType;
 
+	// Changes the selected element while the left mouse button is held in the Canvas panel.
+	struct ElementDrag {
+		bool isActive  = false;
+		bool hasMoved  = false;     // otherwise it is a click
+		bool canSelect = false;     // the click selects what is there, because the element was already selected before
+		glm::ivec2 side{0};         // the edges that are moved, -1 is left or top and 1 right or bottom. 0 moves the element
+		glm::vec2 mouse{0.0f};      // at the start, as the others
+		glm::vec2 position{0.0f};
+		glm::vec2 size{0.0f};
+	};
+
+	Shared<Entity> m_canvasEntity = nullptr;  // in the Canvas panel, only use it with GetCanvasEntity
+	VkDescriptorSet m_canvasTexture = VK_NULL_HANDLE;
+	glm::vec2 m_canvasPosition{0.0f};         // of the top left of the canvas in the panel, in pixels
+	float m_canvasScale    = 1.0f;            // from units of the canvas to pixels
+	bool m_isCanvasFitted  = true;            // always show the whole canvas, until the user zooms or moves it
+	bool m_isMovingCanvas  = false;           // since the right or middle button was pressed in the panel
+	bool m_isCanvasHovered = false;
+
+	UIElement* m_selectedElement = nullptr;  // of the canvas of the selected entity, only use it with GetSelectedElement
+	bool m_showSelectedElement   = false;    // in the Properties panel, at the next frame
+	glm::vec2 m_lastClick{-1.0f};            // where an element was selected
+	ElementDrag m_elementDrag;
+
 	Camera m_editorCamera;
 	glm::vec3 m_editorCameraPosition   = {0.0f, 2.0f, 2.0f};
 	glm::vec3 m_editorCameraRotation   = {0.0f, 0.0f, 0.0f};
@@ -95,7 +120,7 @@ class Editor : public EngineLayer {
 	void SetPlaying(EditorState state);
 	void DrawRigidBody(Shared<Entity> entity);
 	void DrawCanvas(Shared<Entity> entity);
-	static void DrawElementList(std::vector<Unique<UIElement>>& elements);
+	void DrawElementList(std::vector<Unique<UIElement>>& elements);
 	static bool DrawElement(UIElement& element);
 	static void DrawImageFile(UIImage& image);
 	static void DrawTextSettings(UITextContent& text);
@@ -112,6 +137,14 @@ class Editor : public EngineLayer {
 	bool DrawGizmo(const glm::vec2& position, const glm::vec2& size);
 	void DrawGizmoButtons(const glm::vec2& position, const glm::vec2& size);
 	Shared<Entity> PickEntity(const glm::vec2& position, const glm::vec2& size);
+	UIElement* GetSelectedElement();
+	Shared<Entity> GetCanvasEntity();
+	void DrawCanvasPanel();
+	void DrawCanvasCombo(const Shared<Entity>& canvasEntity);
+	void MoveCanvas(const glm::vec2& panelPosition, const glm::vec2& panelSize, const glm::vec2& canvasSize);
+	void SelectElement(const Shared<Entity>& canvasEntity, const glm::vec2& position);
+	void StartElementDrag(const glm::ivec2& side, bool canSelect);
+	bool DrawElementFrame(const Shared<Entity>& canvasEntity, const glm::vec2& position);
 	bool DrawEntityNode(Scene* scene, const Shared<Entity>& entity, u32 index);
 	void DrawComponents(Shared<Entity> entity);
 	template <typename T>

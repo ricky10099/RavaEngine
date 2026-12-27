@@ -208,9 +208,11 @@ struct Canvas {
 		return added;
 	}
 
+	glm::vec2 GetReferenceSize() const { return glm::max(referenceResolution, glm::vec2{1.0f}); }
+
 	// from the units of the canvas to pixels of the screen
 	float GetScale(const glm::vec2& screenSize) const {
-		const glm::vec2 scale = screenSize / glm::max(referenceResolution, glm::vec2{1.0f});
+		const glm::vec2 scale = screenSize / GetReferenceSize();
 		return glm::min(scale.x, scale.y);
 	}
 };

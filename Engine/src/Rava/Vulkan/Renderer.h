@@ -25,6 +25,13 @@ struct OverlaySetting {
 	bool showBone     = false;
 };
 
+// A canvas that is drawn to its own image, for the editor to show it in a panel.
+struct CanvasView {
+	const Rava::Component::Canvas* canvas = nullptr;  // nullptr when it is not shown
+	glm::vec2 position{0.0f};                         // of the top left of the canvas in the image, in pixels
+	float scale = 1.0f;                               // from units of the canvas to pixels
+};
+
 class Renderer {
    public:
 	static std::unique_ptr<DescriptorPool> s_descriptorPool;
@@ -38,6 +45,7 @@ class Renderer {
 	void Init();
 	void AttachLayer(Rava::EngineLayer* layer);
 	void SetViewportSize(u32 width, u32 height);  // only with a layer
+	void SetCanvasImageSize(u32 width, u32 height);
 	void BeginFrame();
 	void EndFrame();
 	void Begin3DRenderPass();
@@ -51,7 +59,7 @@ class Renderer {
 	void RenderEnv(entt::registry& registry);
 	void RenderOverlay(entt::registry& registry, const OverlaySetting& setting);
 	void RenderUI(entt::registry& registry);  // of the game, RenderpassGUI is for the layer
-	void RenderpassGUI();
+	void RenderpassGUI(const CanvasView& canvasView);
 	void EndScene();
 
 	int GetFrameIndex() const;
@@ -76,12 +84,15 @@ class Renderer {
 
 	std::shared_ptr<RenderPass> m_renderPass;
 	std::unique_ptr<ViewportImage> m_viewportImage;  // only with a layer
+	std::unique_ptr<ViewportImage> m_canvasImage;
 	std::unique_ptr<ModelRenderSystem> m_modelRenderSystem;
 	std::unique_ptr<ModelAnimationSystem> m_modelAnimationSystem;
 	std::unique_ptr<LightRenderSystem> m_lightRenderSystem;
 	std::unique_ptr<WireframeRenderSystem> m_wireframeRenderSystem;
 	std::unique_ptr<GridRenderSystem> m_gridRenderSystem;
 	std::unique_ptr<UIRenderSystem> m_uiRenderSystem;
+	// for m_canvasImage, with its own glyphs because both are drawn in the same frame in other sizes
+	std::unique_ptr<UIRenderSystem> m_canvasRenderSystem;
 
 	std::vector<VkCommandBuffer> m_commandBuffers;
 	VkCommandBuffer m_currentCommandBuffer = VK_NULL_HANDLE;
@@ -99,6 +110,7 @@ class Renderer {
 	Rava::EngineLayer* m_layer = nullptr;
 
 	private:
+	void BeginRenderPass(VkRenderPass renderPass, VkFramebuffer framebuffer, VkExtent2D extent, const glm::vec4& color);
 	void CreateCommandBuffers();
 	void FreeCommandBuffers();
 	void RecreateSwapChain();

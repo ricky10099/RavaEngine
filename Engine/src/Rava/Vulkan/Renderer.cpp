@@ -25,7 +25,9 @@ Renderer::Renderer(Rava::Window* window)
 Renderer::~Renderer() {
 	FreeCommandBuffers();
 
-	m_uiRenderSystem.reset();  // it has a descriptor set of the pool
+	// they have descriptor sets of the pool
+	m_uiRenderSystem.reset();
+	m_canvasRenderSystem.reset();
 
 	// release the globals while the context still exists
 	g_TextureAtlas.reset();
@@ -155,6 +157,7 @@ void Renderer::AttachLayer(Rava::EngineLayer* layer) {
 	m_layer = layer;
 	m_layer->Init(m_renderPass->GetGUIRenderPass(), GetImageCount());
 	SetViewportSize(m_swapChain->Width(), m_swapChain->Height());
+	m_canvasRenderSystem = std::make_unique<UIRenderSystem>(m_renderPass->Get3DRenderPass());
 }
 
 void Renderer::SetViewportSize(u32 width, u32 height) {
@@ -171,6 +174,22 @@ void Renderer::SetViewportSize(u32 width, u32 height) {
 		m_renderPass->GetViewportRenderPass(), m_swapChain->GetSwapChainImageFormat(), VkExtent2D{width, height}
 	);
 	m_layer->ViewportRecreated(m_viewportImage->GetTextureView());
+}
+
+void Renderer::SetCanvasImageSize(u32 width, u32 height) {
+	if (!m_layer || width == 0 || height == 0) {
+		return;
+	}
+	if (m_canvasImage && m_canvasImage->GetExtent().width == width && m_canvasImage->GetExtent().height == height) {
+		return;
+	}
+
+	vkDeviceWaitIdle(VKContext->GetLogicalDevice());
+	m_canvasImage.reset();
+	m_canvasImage = std::make_unique<ViewportImage>(
+		m_renderPass->GetViewportRenderPass(), m_swapChain->GetSwapChainImageFormat(), VkExtent2D{width, height}
+	);
+	m_layer->CanvasImageRecreated(m_canvasImage->GetTextureView());
 }
 
 void Renderer::RecreateSwapChain() {
@@ -312,7 +331,7 @@ void Renderer::RenderpassEntities(entt::registry& registry, Rava::Camera& curren
 	}
 }
 
-void Renderer::RenderpassGUI() {
+void Renderer::RenderpassGUI(const CanvasView& canvasView) {
 	if (m_currentCommandBuffer) {
 		EndRenderPass();  // end 3D renderpass
 		//m_swapChain->TransitionSwapChainImageLayout(
@@ -322,6 +341,19 @@ void Renderer::RenderpassGUI() {
 		//	m_currentCommandBuffer
 		//);
 		if (m_layer) {
+			if (canvasView.canvas && m_canvasImage) {
+				constexpr glm::vec4 OUTSIDE_COLOR{0.08f, 0.08f, 0.08f, 1.0f};
+				BeginRenderPass(
+					m_renderPass->GetViewportRenderPass(),
+					m_canvasImage->GetFramebuffer(),
+					m_canvasImage->GetExtent(),
+					OUTSIDE_COLOR
+				);
+				m_canvasRenderSystem->RenderCanvas(
+					m_frameInfo, *canvasView.canvas, canvasView.position, canvasView.scale, m_canvasImage->GetExtent()
+				);
+				EndRenderPass();
+			}
 			BeginGUIRenderPass();
 			m_layer->Render(m_currentCommandBuffer);
 			EndRenderPass();  // end GUI render pass
@@ -352,27 +384,33 @@ void Renderer::Begin3DRenderPass(/*VkCommandBuffer commandBuffer*/) {
 	assert(m_frameInProgress);
 	// assert(commandBuffer == GetCurrentCommandBuffer());
 
-	VkRenderPassBeginInfo renderPassInfo{};
-	renderPassInfo.sType       = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+	const glm::vec4& color = Rava::Engine::s_Instance->clearColor;
 	if (m_viewportImage) {
-		renderPassInfo.renderPass        = m_renderPass->GetViewportRenderPass();
-		renderPassInfo.framebuffer       = m_viewportImage->GetFramebuffer();
-		renderPassInfo.renderArea.extent = m_viewportImage->GetExtent();
+		BeginRenderPass(
+			m_renderPass->GetViewportRenderPass(), m_viewportImage->GetFramebuffer(), m_viewportImage->GetExtent(), color
+		);
 	} else {
-		renderPassInfo.renderPass        = m_renderPass->Get3DRenderPass();
-		renderPassInfo.framebuffer       = m_renderPass->Get3DFrameBuffer(m_currentImageIndex);
-		renderPassInfo.renderArea.extent = m_swapChain->GetSwapChainExtent();
+		BeginRenderPass(
+			m_renderPass->Get3DRenderPass(),
+			m_renderPass->Get3DFrameBuffer(m_currentImageIndex),
+			m_swapChain->GetSwapChainExtent(),
+			color
+		);
 	}
+}
+
+void Renderer::BeginRenderPass(
+	VkRenderPass renderPass, VkFramebuffer framebuffer, VkExtent2D extent, const glm::vec4& color
+) {
+	VkRenderPassBeginInfo renderPassInfo{};
+	renderPassInfo.sType             = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+	renderPassInfo.renderPass        = renderPass;
+	renderPassInfo.framebuffer       = framebuffer;
 	renderPassInfo.renderArea.offset = {0, 0};
-	const VkExtent2D extent          = renderPassInfo.renderArea.extent;
+	renderPassInfo.renderArea.extent = extent;
 
 	std::array<VkClearValue, static_cast<u32>(RenderPass::RenderTargets3D::NUMBER_OF_ATTACHMENTS)> clearValues{};
-	clearValues[0].color = {
-		Rava::Engine::s_Instance->clearColor.r,
-		Rava::Engine::s_Instance->clearColor.g,
-		Rava::Engine::s_Instance->clearColor.b,
-		Rava::Engine::s_Instance->clearColor.a
-	};
+	clearValues[0].color           = {color.r, color.g, color.b, color.a};
 	clearValues[1].depthStencil    = {1.0f, 0};
 	renderPassInfo.clearValueCount = static_cast<u32>(clearValues.size());
 	renderPassInfo.pClearValues    = clearValues.data();

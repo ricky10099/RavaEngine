@@ -11,6 +11,7 @@ class EngineLayer {
 
 	virtual void Init(VkRenderPass renderPass, u32 imageCount) = 0;
 	virtual void ViewportRecreated(VkImageView viewportImage)  = 0;  // the image with the scene, for the layer to show
+	virtual void CanvasImageRecreated(VkImageView canvasImage) = 0;  // the image of the canvas view, the same
 	virtual void SceneLoaded()                                 = 0;
 
 	// every frame, in this order

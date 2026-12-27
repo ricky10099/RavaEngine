@@ -17,6 +17,8 @@ class Engine {
 	glm::vec4 clearColor = glm::vec4(0.1f, 0.1f, 0.1f, 0.0f);
 	u16 frameLimit       = 144;
 	Vulkan::OverlaySetting overlay;
+	Vulkan::CanvasView canvasView;  // only with a layer, set it in every frame
+	bool showUI = true;             // on top of the scene, a hidden UI cannot be clicked
 
    public:
 	Engine();
@@ -39,6 +41,7 @@ class Engine {
 	void SetExposure(float exposure) { m_exposure = exposure; }
 	float GetAspectRatio() const { return m_renderer.GetAspectRatio(); }
 	void SetViewportSize(u32 width, u32 height) { m_renderer.SetViewportSize(width, height); }
+	void SetCanvasImageSize(u32 width, u32 height) { m_renderer.SetCanvasImageSize(width, height); }
 	// where the scene is in the window, only with a layer
 	void SetViewportMouse(const glm::vec2& viewportPosition, bool isMouseOver) {
 		m_viewportPosition    = viewportPosition;

@@ -51,6 +51,7 @@ void Engine::Run() {
 
 		m_renderer.BeginFrame();
 		if (m_layer) {
+			canvasView = {};
 			m_layer->Organize(m_currentScene.get());
 		}
 		UpdateRigidBodyTransform();
@@ -59,9 +60,11 @@ void Engine::Run() {
 		m_renderer.RenderEntities(m_currentScene.get());
 		m_renderer.RenderEnv(m_currentScene->GetRegistry());
 		m_renderer.RenderOverlay(m_currentScene->GetRegistry(), overlay);
-		m_renderer.RenderUI(m_currentScene->GetRegistry());
+		if (showUI) {
+			m_renderer.RenderUI(m_currentScene->GetRegistry());
+		}
 
-		m_renderer.RenderpassGUI();
+		m_renderer.RenderpassGUI(canvasView);
 		m_renderer.EndScene();
 
 		m_frameCount++;
@@ -158,6 +161,7 @@ void Engine::UpdateUI() {
 	}
 	// the mouse has no place on the screen while the cursor is hidden and locked, such as for looking around
 	isMouseOver &= glfwGetInputMode(GetGLFWWindow(), GLFW_CURSOR) != GLFW_CURSOR_DISABLED;
+	isMouseOver &= showUI;
 
 	const VkExtent2D extent = m_renderer.GetSceneExtent();
 	m_uiSystem.Update(

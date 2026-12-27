@@ -1,5 +1,7 @@
 #include "ravapch.h"
 
+#include <ranges>
+
 #include <imgui/imgui.h>
 #include <imgui/imgui_internal.h>
 #include <imgui/backends/imgui_impl_glfw.h>
@@ -26,6 +28,7 @@ namespace Rava {
 namespace {
 constexpr auto SCENES_DIR  = "Assets/Scenes";
 constexpr float GIZMO_SIZE = 64.0f;  // in pixels
+constexpr float CLICK_SIZE = 3.0f;   // in pixels, moving the mouse further than this is not a click
 Editor* s_instance         = nullptr;  // for the callback of the window
 }  // namespace
 
@@ -188,6 +191,7 @@ void Editor::Organize(Scene* scene) {
 	DrawProperties();  // before an entity can be selected, or a text that is typed here goes to the new one
 	DrawSceneHierarchy(scene);
 	DrawViewport();
+	DrawCanvasPanel();  // after the canvas can be removed
 
 	ImGui::Begin("Render Setting");
 	ImGui::ColorEdit3("Clear Color", (float*)&m_engine.clearColor);
@@ -201,6 +205,8 @@ void Editor::Organize(Scene* scene) {
 	}
 	ImGui::Checkbox("Show Collider", &m_engine.overlay.showCollider);
 	ImGui::Checkbox("Show Rigging Bone", &m_engine.overlay.showBone);
+	ImGui::Checkbox("Show Screen Space UI", &m_engine.showUI);
+	ImGui::SetItemTooltip("In the Viewport. While it is hidden, its buttons cannot be clicked there");
 	ImGui::End();
 
 	GizmoInputHandle();
@@ -225,6 +231,7 @@ void Editor::DrawDockSpace() {
 		ImGuiID bottomLeft = ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.33f, nullptr, &left);
 
 		ImGui::DockBuilderDockWindow("Viewport", center);
+		ImGui::DockBuilderDockWindow("Canvas", center);
 		ImGui::DockBuilderDockWindow("Scene Hierarchy", left);
 		ImGui::DockBuilderDockWindow("Render Setting", bottomLeft);
 		ImGui::DockBuilderDockWindow("Properties", right);
@@ -327,8 +334,18 @@ void Editor::ViewportRecreated(VkImageView viewportImage) {
 		ImGui_ImplVulkan_AddTexture(m_textureSampler, viewportImage, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 }
 
+void Editor::CanvasImageRecreated(VkImageView canvasImage) {
+	if (m_canvasTexture != VK_NULL_HANDLE) {
+		ImGui_ImplVulkan_RemoveTexture(m_canvasTexture);
+	}
+	m_canvasTexture = ImGui_ImplVulkan_AddTexture(m_textureSampler, canvasImage, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+}
+
 void Editor::SceneLoaded() {
-	m_selectedEntity = nullptr;
+	m_selectedEntity  = nullptr;
+	m_selectedElement = nullptr;
+	m_canvasEntity    = nullptr;
+	m_elementDrag     = {};
 	if (!m_isChangingPlay) {
 		m_savedText = SceneSerializer::ToText(*m_engine.GetCurrentScene());
 	}
@@ -527,6 +544,16 @@ void Editor::SetPlaying(EditorState state) {
 	// The scene is created again, so find the selected entity by its place in the list.
 	auto& entities       = m_engine.GetCurrentScene()->GetAllEntities();
 	size_t selectedIndex = std::find(entities.begin(), entities.end(), m_selectedEntity) - entities.begin();
+	size_t canvasIndex   = std::find(entities.begin(), entities.end(), m_canvasEntity) - entities.begin();
+
+	size_t selectedElement = 0;
+	const bool hasElement  = GetSelectedElement() != nullptr;
+	if (hasElement) {
+		const auto& elements = m_selectedEntity->GetComponent<Component::Canvas>()->elements;
+		while (elements[selectedElement].get() != m_selectedElement) {
+			++selectedElement;
+		}
+	}
 
 	m_isChangingPlay = true;
 	m_state          = state;
@@ -539,8 +566,15 @@ void Editor::SetPlaying(EditorState state) {
 	m_isChangingPlay = false;
 
 	auto& newEntities = m_engine.GetCurrentScene()->GetAllEntities();
+	if (canvasIndex < newEntities.size()) {
+		m_canvasEntity = newEntities[canvasIndex];
+	}
 	if (selectedIndex < newEntities.size()) {
 		m_selectedEntity = newEntities[selectedIndex];
+		if (hasElement && m_selectedEntity->HasComponent<Component::Canvas>()) {
+			const auto& elements = m_selectedEntity->GetComponent<Component::Canvas>()->elements;
+			m_selectedElement    = selectedElement < elements.size() ? elements[selectedElement].get() : nullptr;
+		}
 	}
 }
 
@@ -871,6 +905,291 @@ Shared<Entity> Editor::PickEntity(const glm::vec2& position, const glm::vec2& si
 	return nearestEntity;
 }
 
+// nullptr when there is none, or when it was removed.
+UIElement* Editor::GetSelectedElement() {
+	if (m_selectedElement) {
+		const bool hasCanvas = m_selectedEntity && m_selectedEntity->HasComponent<Component::Canvas>();
+		if (!hasCanvas
+			|| !std::ranges::contains(
+				m_selectedEntity->GetComponent<Component::Canvas>()->elements, m_selectedElement, &Unique<UIElement>::get
+			)) {
+			m_selectedElement = nullptr;
+		}
+	}
+	return m_selectedElement;
+}
+
+// The canvas in the Canvas panel. It stays there when something else is selected. nullptr when the scene has none.
+Shared<Entity> Editor::GetCanvasEntity() {
+	Scene* scene          = m_engine.GetCurrentScene();
+	const auto& entities  = scene->GetAllEntities();
+	const auto isInCanvas = [&](const Shared<Entity>& entity) {
+		return entity && scene->GetRegistry().valid(entity->GetEntityID()) && entity->HasComponent<Component::Canvas>();
+	};
+
+	if (isInCanvas(m_selectedEntity)) {
+		m_canvasEntity = m_selectedEntity;
+	} else if (!isInCanvas(m_canvasEntity)) {
+		const auto first = std::ranges::find_if(entities, isInCanvas);
+		m_canvasEntity   = first == entities.end() ? nullptr : *first;
+	}
+	return m_canvasEntity;
+}
+
+// Shows one canvas without the scene. This is the place to select, move and resize its elements.
+void Editor::DrawCanvasPanel() {
+	// next to the Viewport, for a layout that was saved before there was this panel
+	if (const ImGuiWindow* viewport = ImGui::FindWindowByName("Viewport")) {
+		ImGui::SetNextWindowDockID(viewport->DockId, ImGuiCond_FirstUseEver);
+	}
+
+	ImGuiWindowFlags flags = ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+	if (m_isCanvasHovered || m_elementDrag.isActive || m_isMovingCanvas) {
+		flags |= ImGuiWindowFlags_NoMove;
+	}
+	const bool visible = ImGui::Begin("Canvas", nullptr, flags);
+	m_isCanvasHovered  = false;
+
+	const Shared<Entity> canvasEntity = GetCanvasEntity();
+	if (visible && !canvasEntity) {
+		ImGui::TextDisabled("There is no canvas in this scene. Add one with Add Component > Canvas.");
+	}
+	if (visible && canvasEntity) {
+		DrawCanvasCombo(canvasEntity);
+
+		const ImVec2 corner    = ImGui::GetCursorScreenPos();
+		const ImVec2 available = ImGui::GetContentRegionAvail();
+		const glm::vec2 panelPosition{corner.x, corner.y};
+		const glm::vec2 panelSize{std::floor(available.x), std::floor(available.y)};
+		if (panelSize.x >= 1.0f && panelSize.y >= 1.0f) {
+			m_engine.SetCanvasImageSize(static_cast<u32>(panelSize.x), static_cast<u32>(panelSize.y));
+			ImGui::Image((ImTextureID)m_canvasTexture, ImVec2{panelSize.x, panelSize.y});
+			m_isCanvasHovered = ImGui::IsItemHovered();
+
+			auto* canvas               = canvasEntity->GetComponent<Component::Canvas>();
+			const glm::vec2 canvasSize = canvas->GetReferenceSize();
+			MoveCanvas(panelPosition, panelSize, canvasSize);
+
+			ImDrawList* drawList     = ImGui::GetWindowDrawList();
+			const glm::vec2 position = panelPosition + m_canvasPosition;
+			const glm::vec2 end      = position + canvasSize * m_canvasScale;
+			drawList->PushClipRect(corner, ImVec2{corner.x + panelSize.x, corner.y + panelSize.y}, true);
+			drawList->AddRect({position.x, position.y}, {end.x, end.y}, ImGui::GetColorU32(ImGuiCol_TextDisabled));
+
+			const bool isMouseOverFrame = DrawElementFrame(canvasEntity, position);
+			if (!isMouseOverFrame && m_isCanvasHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+				SelectElement(canvasEntity, position);
+				if (GetSelectedElement()) {
+					StartElementDrag({0, 0}, false);
+				}
+			}
+			drawList->PopClipRect();
+
+			m_engine.canvasView = {canvas, m_canvasPosition, m_canvasScale};
+		}
+	} else {
+		m_elementDrag    = {};
+		m_isMovingCanvas = false;
+	}
+	ImGui::End();
+}
+
+void Editor::DrawCanvasCombo(const Shared<Entity>& canvasEntity) {
+	ImGui::SetNextItemWidth(200.0f);
+	if (ImGui::BeginCombo("##Canvas", canvasEntity->GetName().c_str())) {
+		for (const auto& entity : m_engine.GetCurrentScene()->GetAllEntities()) {
+			if (!entity->HasComponent<Component::Canvas>()) {
+				continue;
+			}
+			ImGui::PushID(static_cast<int>(entity->GetEntityID()));
+			if (ImGui::Selectable(entity->GetName().c_str(), entity == canvasEntity)) {
+				m_selectedEntity  = entity;
+				m_selectedElement = nullptr;
+			}
+			ImGui::PopID();
+		}
+		ImGui::EndCombo();
+	}
+	ImGui::SameLine();
+	if (ImGui::Button("Fit")) {
+		m_isCanvasFitted = true;
+	}
+	ImGui::SetItemTooltip("Show the whole canvas. Zoom with the mouse wheel, and move with the right or middle button");
+	ImGui::SameLine();
+	ImGui::Text("%.0f%%", m_canvasScale * 100.0f);
+}
+
+// Zooming and moving in the Canvas panel.
+void Editor::MoveCanvas(const glm::vec2& panelPosition, const glm::vec2& panelSize, const glm::vec2& canvasSize) {
+	constexpr float MARGIN    = 20.0f;
+	constexpr float MIN_SCALE = 0.05f;
+	constexpr float MAX_SCALE = 16.0f;
+	constexpr float ZOOM_STEP = 1.15f;
+
+	const ImGuiIO& io  = ImGui::GetIO();
+	const bool canMove = m_isCanvasHovered && !m_elementDrag.isActive;
+	if (canMove && io.MouseWheel != 0.0f) {
+		// what is under the mouse stays there
+		const glm::vec2 mouse = glm::vec2{io.MousePos.x, io.MousePos.y} - panelPosition;
+		const glm::vec2 point = (mouse - m_canvasPosition) / m_canvasScale;
+		m_canvasScale         = glm::clamp(m_canvasScale * std::pow(ZOOM_STEP, io.MouseWheel), MIN_SCALE, MAX_SCALE);
+		m_canvasPosition      = mouse - point * m_canvasScale;
+		m_isCanvasFitted      = false;
+	}
+
+	if (canMove
+		&& (ImGui::IsMouseClicked(ImGuiMouseButton_Right) || ImGui::IsMouseClicked(ImGuiMouseButton_Middle))) {
+		m_isMovingCanvas = true;
+	}
+	m_isMovingCanvas &= ImGui::IsMouseDown(ImGuiMouseButton_Right) || ImGui::IsMouseDown(ImGuiMouseButton_Middle);
+	if (m_isMovingCanvas && (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f)) {
+		m_canvasPosition += glm::vec2{io.MouseDelta.x, io.MouseDelta.y};
+		m_isCanvasFitted = false;
+	}
+
+	if (m_isCanvasFitted) {
+		const glm::vec2 scale = glm::max(panelSize - 2.0f * MARGIN, glm::vec2{1.0f}) / canvasSize;
+		m_canvasScale         = glm::clamp(glm::min(scale.x, scale.y), MIN_SCALE, MAX_SCALE);
+		m_canvasPosition      = (panelSize - canvasSize * m_canvasScale) / 2.0f;
+	}
+	m_canvasPosition = glm::round(m_canvasPosition);  // on whole pixels, so that nothing is blurry
+}
+
+// Selects the element under the mouse that is in front. Clicking the same place again selects the one behind it.
+// position is the top left of the canvas.
+void Editor::SelectElement(const Shared<Entity>& canvasEntity, const glm::vec2& position) {
+	const ImVec2 mousePosition = ImGui::GetMousePos();
+	const glm::vec2 mouse      = {mousePosition.x, mousePosition.y};
+	const bool isSamePlace     = glm::distance(mouse, m_lastClick) <= CLICK_SIZE;
+	m_lastClick                = mouse;
+
+	const auto& canvas    = *canvasEntity->GetComponent<Component::Canvas>();
+	const glm::vec2 point = (mouse - position) / m_canvasScale;
+	std::vector<UIElement*> found;
+	for (const auto& element : canvas.elements) {
+		const auto rect = element->GetRect(canvas.GetReferenceSize());
+		if (element->enable && glm::all(glm::greaterThanEqual(point, rect.min)) && glm::all(glm::lessThan(point, rect.max))) {
+			found.push_back(element.get());
+		}
+	}
+
+	UIElement* selected = found.empty() ? nullptr : found.front();
+	const auto current  = std::ranges::find(found, GetSelectedElement());
+	if (isSamePlace && current != found.end()) {
+		selected = found[(current - found.begin() + 1) % found.size()];
+	}
+	m_selectedEntity      = canvasEntity;
+	m_selectedElement     = selected;
+	m_showSelectedElement = selected != nullptr;
+}
+
+void Editor::StartElementDrag(const glm::ivec2& side, bool canSelect) {
+	const ImVec2 mouse      = ImGui::GetMousePos();
+	m_elementDrag           = {};
+	m_elementDrag.isActive  = true;
+	m_elementDrag.canSelect = canSelect;
+	m_elementDrag.side      = side;
+	m_elementDrag.mouse     = {mouse.x, mouse.y};
+	m_elementDrag.position  = m_selectedElement->position;
+	m_elementDrag.size      = m_selectedElement->size;
+}
+
+// The frame of the selected element in the Canvas panel. Dragging moves the element, or resizes it at the edges and corners.
+// Returns whether the mouse is used for that.
+bool Editor::DrawElementFrame(const Shared<Entity>& canvasEntity, const glm::vec2& position) {
+	UIElement* element = GetSelectedElement();
+	if (!element || m_selectedEntity != canvasEntity) {
+		m_elementDrag = {};
+		return false;
+	}
+
+	const float scale          = m_canvasScale;
+	const ImVec2 mousePosition = ImGui::GetMousePos();
+	const glm::vec2 mouse      = {mousePosition.x, mousePosition.y};
+
+	if (m_elementDrag.isActive) {
+		const glm::vec2 distance = mouse - m_elementDrag.mouse;
+		m_elementDrag.hasMoved |= glm::length(distance) > CLICK_SIZE;
+		if (m_elementDrag.hasMoved) {
+			const float step    = ImGui::GetIO().KeyCtrl ? 10.0f : 1.0f;
+			const auto snap     = [&](float value) { return std::round(value / step) * step; };
+			element->position   = m_elementDrag.position;
+			element->size       = m_elementDrag.size;
+			const bool isMoving = m_elementDrag.side == glm::ivec2{0};
+			for (int i = 0; i < 2; ++i) {
+				const int side = m_elementDrag.side[i];
+				if (isMoving) {
+					element->position[i] = snap(m_elementDrag.position[i] + distance[i] / scale);
+				} else if (side != 0) {
+					// the opposite edge stays where it is, wherever the anchor is
+					element->size[i]    = std::max(snap(m_elementDrag.size[i] + side * distance[i] / scale), 1.0f);
+					const float growth  = element->size[i] - m_elementDrag.size[i];
+					element->position[i] += element->anchor[i] * growth - (side < 0 ? growth : 0.0f);
+				}
+			}
+		}
+	}
+
+	const auto rect     = element->GetRect(canvasEntity->GetComponent<Component::Canvas>()->GetReferenceSize());
+	const glm::vec2 min = position + rect.min * scale;
+	const glm::vec2 max = position + rect.max * scale;
+
+	// the edges can be grabbed from both sides, but a small element still has some space inside to move it
+	constexpr float EDGE_SIZE = 6.0f;
+	const glm::vec2 inside    = glm::min((max - min) / 4.0f, glm::vec2{EDGE_SIZE});
+	glm::ivec2 side{0};
+	bool isMouseOver = m_isCanvasHovered && !m_isMovingCanvas;
+	for (int i = 0; i < 2; ++i) {
+		side[i] = mouse[i] < min[i] + inside[i] ? -1 : mouse[i] > max[i] - inside[i] ? 1 : 0;
+		isMouseOver &= mouse[i] >= min[i] - EDGE_SIZE && mouse[i] <= max[i] + EDGE_SIZE;
+	}
+
+	if (m_elementDrag.isActive) {
+		side = m_elementDrag.side;
+		if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+			const bool isClick = !m_elementDrag.hasMoved && m_elementDrag.canSelect;
+			m_elementDrag      = {};
+			if (isClick) {
+				SelectElement(canvasEntity, position);
+				return true;
+			}
+		}
+		isMouseOver = true;
+	} else if (isMouseOver && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+		StartElementDrag(side, side == glm::ivec2{0});
+	}
+
+	if (isMouseOver) {
+		ImGuiMouseCursor cursor = ImGuiMouseCursor_ResizeAll;
+		if (side.x != 0 && side.y != 0) {
+			cursor = side.x == side.y ? ImGuiMouseCursor_ResizeNWSE : ImGuiMouseCursor_ResizeNESW;
+		} else if (side.x != 0) {
+			cursor = ImGuiMouseCursor_ResizeEW;
+		} else if (side.y != 0) {
+			cursor = ImGuiMouseCursor_ResizeNS;
+		}
+		ImGui::SetMouseCursor(cursor);
+	}
+
+	ImDrawList* drawList = ImGui::GetWindowDrawList();
+	const ImU32 color    = ImGui::GetColorU32(ImGuiCol_TabSelected);
+	drawList->AddRect({min.x, min.y}, {max.x, max.y}, color, 0.0f, ImDrawFlags_None, 2.0f);
+	for (int y = 0; y <= 2; ++y) {
+		for (int x = 0; x <= 2; ++x) {
+			if (x == 1 && y == 1) {
+				continue;
+			}
+			constexpr float HANDLE_SIZE = 4.0f;  // from the center
+			const glm::vec2 center      = glm::mix(min, max, glm::vec2{x, y} / 2.0f);
+			const ImVec2 handleMin      = {center.x - HANDLE_SIZE, center.y - HANDLE_SIZE};
+			const ImVec2 handleMax      = {center.x + HANDLE_SIZE, center.y + HANDLE_SIZE};
+			drawList->AddRectFilled(handleMin, handleMax, ImGui::GetColorU32(ImGuiCol_Text));
+			drawList->AddRect(handleMin, handleMax, color);
+		}
+	}
+	return isMouseOver;
+}
+
 bool Editor::DrawEntityNode(Scene* scene, const Shared<Entity>& entity, u32 index) {
 	auto& name = entity->GetComponent<Component::Name>()->data;
 
@@ -881,7 +1200,8 @@ bool Editor::DrawEntityNode(Scene* scene, const Shared<Entity>& entity, u32 inde
 	// bool opened = ImGui::TreeNodeEx((void*)entity.get(), flags, name.data());
 
 	if (ImGui::IsItemClicked()) {
-		m_selectedEntity = entity;
+		m_selectedEntity  = entity;
+		m_selectedElement = nullptr;
 	}
 
 	bool entityDeleted = false;
@@ -1074,7 +1394,10 @@ void Editor::DrawComponents(Shared<Entity> entity) {
 }
 
 void Editor::DrawCanvas(Shared<Entity> entity) {
-	DrawComponent<Component::Canvas>("Canvas", entity, [](auto& component) {
+	if (m_showSelectedElement) {
+		ImGui::TreeNodeSetOpen(ImGui::GetID((void*)typeid(Component::Canvas).hash_code()), true);
+	}
+	DrawComponent<Component::Canvas>("Canvas", entity, [this](auto& component) {
 		ImGui::Checkbox("Enable", &component->enable);
 		ImGui::DragFloat2(
 			"Reference",
@@ -1118,7 +1441,23 @@ void Editor::DrawElementList(std::vector<Unique<UIElement>>& elements) {
 		ImGui::PushID(static_cast<int>(i));
 		// the part after ### is the id, so that the node stays open while the name is changed
 		const std::string label = elements[i]->name + "###Element";
+		const bool isSelected   = elements[i].get() == GetSelectedElement();
+		if (m_showSelectedElement) {
+			ImGui::SetNextItemOpen(isSelected);
+		}
+		if (isSelected) {
+			ImGui::PushStyleColor(ImGuiCol_Header, ImGui::GetStyleColorVec4(ImGuiCol_TabSelected));
+		}
 		isOpen.push_back(ImGui::TreeNodeEx(label.c_str(), ImGuiTreeNodeFlags_Framed | ImGuiTreeNodeFlags_SpanAvailWidth));
+		if (isSelected) {
+			ImGui::PopStyleColor();
+			if (m_showSelectedElement) {
+				ImGui::SetScrollHereY(0.0f);
+			}
+		}
+		if (ImGui::IsItemClicked()) {
+			m_selectedElement = elements[i].get();
+		}
 
 		if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoHoldToOpenOthers)) {
 			ImGui::SetDragDropPayload(PAYLOAD, &i, sizeof(i));
@@ -1146,16 +1485,26 @@ void Editor::DrawElementList(std::vector<Unique<UIElement>>& elements) {
 		}
 
 		if (isOpen.back()) {
+			ImGui::BeginGroup();
 			if (!DrawElement(*elements[i])) {
 				removed = i;
+			}
+			ImGui::EndGroup();
+			if (ImGui::IsItemActive()) {  // something in the group
+				m_selectedElement = elements[i].get();
 			}
 			ImGui::TreePop();
 		}
 		ImGui::PopID();
 	}
 
+	m_showSelectedElement = false;
+
 	const size_t oldSize = elements.size();
 	const bool isAdded   = added != nullptr;
+	if (isAdded) {
+		m_selectedElement = added.get();
+	}
 	const auto change    = [&](auto& list, auto newItem) {
 		if (isAdded) {
 			list.insert(list.begin(), std::move(newItem));

@@ -24,6 +24,14 @@ class UIRenderSystem {
 	NO_COPY(UIRenderSystem)
 
 	void Render(FrameInfo& frameInfo, entt::registry& registry, const VkExtent2D& screen);
+	// Only one canvas, also when it is disabled, as it looks on a screen of its reference resolution.
+	void RenderCanvas(
+		FrameInfo& frameInfo,
+		const Rava::Component::Canvas& canvas,
+		const glm::vec2& position,
+		float scale,
+		const VkExtent2D& image
+	);
 
    private:
 	void CreatePipelineLayout();
@@ -37,12 +45,21 @@ class UIRenderSystem {
 		float glyphScale = 1.0f;  // from there to the screen
 	};
 
-	void PrepareTexts(const std::vector<Rava::Component::Canvas*>& canvases, const glm::vec2& screenSize);
+	// Where a canvas is drawn.
+	struct PlacedCanvas {
+		const Rava::Component::Canvas* canvas = nullptr;
+		glm::vec2 size{0.0f};      // in units of the canvas
+		glm::vec2 position{0.0f};  // of its top left, in pixels
+		float scale = 1.0f;        // from units of the canvas to pixels
+	};
+
+	void Begin(FrameInfo& frameInfo, const std::vector<PlacedCanvas>& canvases, const VkExtent2D& image);
+	void DrawCanvas(FrameInfo& frameInfo, const PlacedCanvas& placed);
+	void PrepareTexts(const std::vector<PlacedCanvas>& canvases);
 	bool AddGlyphs();
 
-	// scale is from the canvas to pixels of the screen
-	void DrawImage(FrameInfo& frameInfo, const Rava::UIImage& image, const glm::vec2& canvasSize, float scale);
-	// min and max are the rectangle of its element in pixels of the screen
+	// min and max are the rectangle of the element in pixels of the screen
+	void DrawImage(FrameInfo& frameInfo, const Rava::UIImage& image, const glm::vec2& min, const glm::vec2& max);
 	void DrawText(
 		FrameInfo& frameInfo,
 		const Rava::UITextContent& text,
