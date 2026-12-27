@@ -32,10 +32,10 @@ const UIElement* FindElementAt(
 }
 }  // namespace
 
-std::vector<Component::Canvas*> UISystem::GetCanvases(entt::registry& registry) {
+std::vector<Component::Canvas*> UISystem::GetScreenCanvases(entt::registry& registry) {
 	std::vector<Component::Canvas*> canvases;
 	for (auto [entity, canvas] : registry.view<Component::Canvas>().each()) {
-		if (canvas.enable && !canvas.elements.empty()) {
+		if (canvas.enable && canvas.space == Component::Canvas::Space::Screen && !canvas.elements.empty()) {
 			canvases.push_back(&canvas);
 		}
 	}
@@ -51,7 +51,7 @@ void UISystem::Update(
 	const bool isPress     = isMouseDown && !m_wasMouseDown;
 	m_wasMouseDown         = isMouseDown;
 
-	const UIElement* target = isMouseOver ? FindElementAt(GetCanvases(registry), screenSize, mouse) : nullptr;
+	const UIElement* target = isMouseOver ? FindElementAt(GetScreenCanvases(registry), screenSize, mouse) : nullptr;
 	if (isPress) {
 		m_isMouseUsed = dynamic_cast<const UIButton*>(target) != nullptr;
 	} else if (!isMouseDown) {

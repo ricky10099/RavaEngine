@@ -11,18 +11,25 @@
 
 namespace Vulkan {
 struct UIPushConstants {
-	glm::mat4 screenToClip{1.0f};
-	glm::vec4 rect{0.0f};                    // left, top, right, bottom in pixels of the screen
+	glm::mat4 pixelToClip{1.0f};
+	glm::vec4 rect{0.0f};                      // left, top, right, bottom in pixels
 	glm::vec4 uvRect{0.0f, 0.0f, 1.0f, 1.0f};  // the same of the texture
 	glm::vec4 color{1.0f};
 };
+
+namespace {
+glm::mat4 GetScreenToClip(const glm::vec2& size) {
+	return glm::ortho(0.0f, size.x, size.y, 0.0f, -1.0f, 1.0f);
+}
+}  // namespace
 
 UIRenderSystem::UIRenderSystem(VkRenderPass renderPass) {
 	constexpr u32 WHITE = 0xffffffff;
 	m_whiteTexture      = Rava::UITexture::Create(1, 1, &WHITE);
 
 	CreatePipelineLayout();
-	CreatePipeline(renderPass);
+	m_pipeline                = CreatePipeline(renderPass, false);
+	m_hiddenByObjectsPipeline = CreatePipeline(renderPass, true);
 }
 
 UIRenderSystem::~UIRenderSystem() {
@@ -49,36 +56,86 @@ void UIRenderSystem::CreatePipelineLayout() {
 	VK_CHECK(result, "Failed to Create Pipeline Layout!");
 }
 
-void UIRenderSystem::CreatePipeline(VkRenderPass renderPass) {
+Unique<Pipeline> UIRenderSystem::CreatePipeline(VkRenderPass renderPass, bool isHiddenByObjects) {
 	ENGINE_ASSERT(m_pipelineLayout != nullptr, "Cannot Create Pipeline before Pipeline Layout!");
 
 	PipelineConfig pipelineConfig{};
 	Pipeline::DefaultPipelineConfig(pipelineConfig);
-	pipelineConfig.depthStencilInfo.depthTestEnable  = VK_FALSE;
+	pipelineConfig.depthStencilInfo.depthTestEnable  = isHiddenByObjects;
 	pipelineConfig.depthStencilInfo.depthWriteEnable = VK_FALSE;
 	pipelineConfig.bindingDescriptions.clear();
 	pipelineConfig.attributeDescriptions.clear();
 	pipelineConfig.renderPass     = renderPass;
 	pipelineConfig.pipelineLayout = m_pipelineLayout;
-	m_pipeline = std::make_unique<Pipeline>("Shaders/UI.vert.spv", "Shaders/UI.frag.spv", pipelineConfig);
+	return std::make_unique<Pipeline>("Shaders/UI.vert.spv", "Shaders/UI.frag.spv", pipelineConfig);
 }
 
-void UIRenderSystem::Render(FrameInfo& frameInfo, entt::registry& registry, const VkExtent2D& screen) {
+void UIRenderSystem::Render(
+	FrameInfo& frameInfo,
+	entt::registry& registry,
+	const Rava::Camera& camera,
+	const VkExtent2D& screen,
+	bool showScreenSpace
+) {
 	const glm::vec2 screenSize{screen.width, screen.height};
-	std::vector<PlacedCanvas> canvases;
-	for (const auto* canvas : Rava::UISystem::GetCanvases(registry)) {
-		// The canvas always covers the whole screen, so that the anchors are at the real edges.
-		const float scale = canvas->GetScale(screenSize);
-		canvases.push_back({canvas, screenSize / scale, {0.0f, 0.0f}, scale});
-	}
-	if (canvases.empty()) {
-		return;
+	std::vector<PlacedCanvas> canvases = PlaceWorldCanvases(registry, camera, screenSize);
+	if (showScreenSpace) {
+		for (const auto* canvas : Rava::UISystem::GetScreenCanvases(registry)) {
+			// The canvas always covers the whole screen, so that the anchors are at the real edges.
+			const float scale = canvas->GetScale(screenSize);
+			canvases.push_back({canvas, screenSize / scale, {0.0f, 0.0f}, scale, GetScreenToClip(screenSize)});
+		}
 	}
 
-	Begin(frameInfo, canvases, screen);
+	// all glyphs have to be in the atlas before the first one is drawn
+	PrepareTexts(canvases);
 	for (const auto& placed : canvases) {
 		DrawCanvas(frameInfo, placed);
 	}
+}
+
+std::vector<UIRenderSystem::PlacedCanvas> UIRenderSystem::PlaceWorldCanvases(
+	entt::registry& registry, const Rava::Camera& camera, const glm::vec2& screenSize
+) {
+	const glm::mat4& projection    = camera.GetProjection();
+	const bool isPerspective       = camera.GetProjectionType() == Rava::Camera::ProjectionType::Perspective;
+	const glm::quat cameraRotation = glm::quat_cast(glm::mat3(camera.GetInverseView()));
+
+	std::vector<PlacedCanvas> canvases;
+	for (auto [entity, canvas, transform] :
+		 registry.view<Rava::Component::Canvas, Rava::Component::Transform>().each()) {
+		if (!canvas.enable || canvas.space != Rava::Component::Canvas::Space::World || canvas.elements.empty()
+			|| canvas.worldWidth <= 0.0f) {
+			continue;
+		}
+
+		const glm::quat rotation = canvas.isBillboard ? cameraRotation : glm::quat(transform.rotation);
+		const glm::vec3 offset   = canvas.isBillboard ? canvas.offset : rotation * canvas.offset;
+		const glm::vec3 position = transform.position + offset;
+		const float distance     = -(camera.GetView() * glm::vec4(position, 1.0f)).z;
+		if (isPerspective && distance <= 0.0f) {
+			continue;  // behind the camera
+		}
+
+		const glm::vec2 size = canvas.GetReferenceSize();
+		float unitSize       = canvas.worldWidth / size.x;  // in meters
+		if (isPerspective && canvas.isConstantSize) {
+			unitSize *= distance / Rava::Component::Canvas::CONSTANT_SIZE_DISTANCE;
+		}
+
+		// The size on the screen changes all the time, but new glyphs are only made when it is 1.4 times as large.
+		// They are never smaller than on the screen, so that they stay sharp.
+		const float metersToPixels = projection[1][1] * screenSize.y / 2.0f / (isPerspective ? distance : 1.0f);
+		const float scale          = std::exp2(std::ceil(std::log2(unitSize * metersToPixels) * 2.0f) / 2.0f);
+
+		glm::mat4 pixelToWorld = glm::translate(glm::mat4(1.0f), position) * glm::mat4_cast(rotation);
+		pixelToWorld           = glm::scale(pixelToWorld, glm::vec3{unitSize / scale, -unitSize / scale, 1.0f});
+		pixelToWorld           = glm::translate(pixelToWorld, glm::vec3{-size.x / 2.0f, -size.y, 0.0f} * scale);
+		const glm::mat4 pixelToClip = projection * camera.GetView() * pixelToWorld;
+		canvases.push_back({&canvas, size, {0.0f, 0.0f}, scale, pixelToClip, canvas.isHiddenByObjects, distance});
+	}
+	std::ranges::stable_sort(canvases, std::ranges::greater{}, &PlacedCanvas::distance);
+	return canvases;
 }
 
 void UIRenderSystem::RenderCanvas(
@@ -90,23 +147,23 @@ void UIRenderSystem::RenderCanvas(
 ) {
 	constexpr glm::vec4 SCREEN_COLOR{0.2f, 0.2f, 0.2f, 1.0f};
 
-	const PlacedCanvas placed{&canvas, canvas.GetReferenceSize(), position, scale};
-	Begin(frameInfo, {placed}, image);
+	const PlacedCanvas placed{
+		&canvas, canvas.GetReferenceSize(), position, scale, GetScreenToClip({image.width, image.height})
+	};
+	PrepareTexts({placed});
+
+	m_pipeline->Bind(frameInfo.commandBuffer);
+	m_pixelToClip = placed.pixelToClip;
 	DrawRect(
 		frameInfo, *m_whiteTexture, {position, position + placed.size * scale}, {0.0f, 0.0f, 1.0f, 1.0f}, SCREEN_COLOR
 	);
 	DrawCanvas(frameInfo, placed);
 }
 
-void UIRenderSystem::Begin(FrameInfo& frameInfo, const std::vector<PlacedCanvas>& canvases, const VkExtent2D& image) {
-	// all glyphs have to be in the atlas before the first one is drawn
-	PrepareTexts(canvases);
-	m_screenToClip =
-		glm::ortho(0.0f, static_cast<float>(image.width), static_cast<float>(image.height), 0.0f, -1.0f, 1.0f);
-	m_pipeline->Bind(frameInfo.commandBuffer);
-}
-
 void UIRenderSystem::DrawCanvas(FrameInfo& frameInfo, const PlacedCanvas& placed) {
+	(placed.isHiddenByObjects ? m_hiddenByObjectsPipeline : m_pipeline)->Bind(frameInfo.commandBuffer);
+	m_pixelToClip = placed.pixelToClip;
+
 	// the first element of the list is in front, so it is drawn last
 	for (const auto& element : placed.canvas->elements | std::views::reverse) {
 		if (!element->enable) {
@@ -243,7 +300,7 @@ void UIRenderSystem::DrawRect(
 	const glm::vec4& uvRect,
 	const glm::vec4& color
 ) {
-	const UIPushConstants push{m_screenToClip, rect, uvRect, color};
+	const UIPushConstants push{m_pixelToClip, rect, uvRect, color};
 	vkCmdPushConstants(
 		frameInfo.commandBuffer,
 		m_pipelineLayout,

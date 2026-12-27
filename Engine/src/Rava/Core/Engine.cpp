@@ -64,9 +64,7 @@ void Engine::Run() {
 		m_renderer.RenderEntities(m_currentScene.get());
 		m_renderer.RenderEnv(m_currentScene->GetRegistry());
 		m_renderer.RenderOverlay(m_currentScene->GetRegistry(), overlay);
-		if (showUI) {
-			m_renderer.RenderUI(m_currentScene->GetRegistry());
-		}
+		m_renderer.RenderUI(m_currentScene->GetRegistry(), m_mainCamera, showUI);
 
 		m_renderer.RenderpassGUI(canvasView);
 		m_renderer.EndScene();

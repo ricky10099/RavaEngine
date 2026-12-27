@@ -7,8 +7,8 @@ layout(location = 0) out vec4 outColor;
 layout(set = 0, binding = 0) uniform sampler2D image;
 
 layout(push_constant) uniform Push {
-    mat4 screenToClip;
-    vec4 rect;    // left, top, right, bottom in pixels of the screen
+    mat4 pixelToClip;
+    vec4 rect;    // left, top, right, bottom in pixels
     vec4 uvRect;  // the same of the texture
     vec4 color;
 } push;

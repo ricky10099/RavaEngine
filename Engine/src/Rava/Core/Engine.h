@@ -18,7 +18,7 @@ class Engine {
 	u16 frameLimit       = 144;
 	Vulkan::OverlaySetting overlay;
 	Vulkan::CanvasView canvasView;  // only with a layer, set it in every frame
-	bool showUI = true;             // on top of the scene, a hidden UI cannot be clicked
+	bool showUI = true;             // in the space of the screen, a hidden UI cannot be clicked
 
    public:
 	Engine();

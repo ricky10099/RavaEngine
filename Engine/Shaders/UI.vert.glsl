@@ -13,8 +13,8 @@ const vec2 CORNERS[6] = vec2[](
 layout(location = 0) out vec2 fragUV;
 
 layout(push_constant) uniform Push {
-    mat4 screenToClip;
-    vec4 rect;    // left, top, right, bottom in pixels of the screen
+    mat4 pixelToClip;
+    vec4 rect;    // left, top, right, bottom in pixels
     vec4 uvRect;  // the same of the texture
     vec4 color;
 } push;
@@ -22,5 +22,5 @@ layout(push_constant) uniform Push {
 void main() {
     vec2 corner = CORNERS[gl_VertexIndex];
     fragUV = mix(push.uvRect.xy, push.uvRect.zw, corner);
-    gl_Position = push.screenToClip * vec4(mix(push.rect.xy, push.rect.zw, corner), 0.0, 1.0);
+    gl_Position = push.pixelToClip * vec4(mix(push.rect.xy, push.rect.zw, corner), 0.0, 1.0);
 }

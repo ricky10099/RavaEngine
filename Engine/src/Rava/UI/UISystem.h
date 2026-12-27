@@ -8,8 +8,8 @@ namespace Rava {
 // Finds the button under the mouse, and calls its onClick.
 class UISystem {
    public:
-	// the enabled ones, from back to front
-	static std::vector<Component::Canvas*> GetCanvases(entt::registry& registry);
+	// the enabled ones in the space of the screen, from back to front
+	static std::vector<Component::Canvas*> GetScreenCanvases(entt::registry& registry);
 
 	// mouse is in pixels of the screen. isMouseOver is false when something else is in front of the screen.
 	void Update(entt::registry& registry, const glm::vec2& screenSize, const glm::vec2& mouse, bool isMouseOver);

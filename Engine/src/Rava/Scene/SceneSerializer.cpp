@@ -27,6 +27,9 @@ const std::vector<std::pair<PhysicsSystem::ColliderType, std::string>> COLLIDER_
 	{PhysicsSystem::ColliderType::TriangleMesh, "TriangleMesh"},
 };
 
+constexpr const char* SCREEN_SPACE = "Screen";
+constexpr const char* WORLD_SPACE  = "World";
+
 // ---------------------------------------- Save ----------------------------------------
 Json ToJson(const glm::vec2& vector) {
 	return Json::array({vector.x, vector.y});
@@ -160,8 +163,14 @@ Json ToJson(const UIElement& element) {
 Json ToJson(const Component::Canvas& canvas) {
 	Json json;
 	json["enable"]              = canvas.enable;
+	json["space"]               = canvas.space == Component::Canvas::Space::World ? WORLD_SPACE : SCREEN_SPACE;
 	json["referenceResolution"] = ToJson(canvas.referenceResolution);
 	json["order"]               = canvas.order;
+	json["offset"]              = ToJson(canvas.offset);
+	json["worldWidth"]          = canvas.worldWidth;
+	json["billboard"]           = canvas.isBillboard;
+	json["constantSize"]        = canvas.isConstantSize;
+	json["hiddenByObjects"]     = canvas.isHiddenByObjects;
 	json["elements"]            = Json::array();
 	for (auto& element : canvas.elements) {
 		json["elements"].push_back(ToJson(*element));
@@ -406,6 +415,18 @@ void LoadCanvas(const Json& json, Entity& entity) {
 	Read(json, "enable", canvas->enable);
 	Read(json, "referenceResolution", canvas->referenceResolution);
 	Read(json, "order", canvas->order);
+	Read(json, "offset", canvas->offset);
+	Read(json, "worldWidth", canvas->worldWidth);
+	Read(json, "billboard", canvas->isBillboard);
+	Read(json, "constantSize", canvas->isConstantSize);
+	Read(json, "hiddenByObjects", canvas->isHiddenByObjects);
+
+	std::string space = SCREEN_SPACE;  // older files do not have it
+	Read(json, "space", space);
+	if (space != SCREEN_SPACE && space != WORLD_SPACE) {
+		throw std::runtime_error("unknown space of a canvas '" + space + "'");
+	}
+	canvas->space = space == WORLD_SPACE ? Component::Canvas::Space::World : Component::Canvas::Space::Screen;
 
 	// older files only have images
 	const char* key = json.contains("elements") ? "elements" : "images";

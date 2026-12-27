@@ -58,7 +58,8 @@ class Renderer {
 	void RenderEntities(Rava::Scene* scene);
 	void RenderEnv(entt::registry& registry);
 	void RenderOverlay(entt::registry& registry, const OverlaySetting& setting);
-	void RenderUI(entt::registry& registry);  // of the game, RenderpassGUI is for the layer
+	// of the game, RenderpassGUI is for the layer
+	void RenderUI(entt::registry& registry, const Rava::Camera& camera, bool showScreenSpace);
 	void RenderpassGUI(const CanvasView& canvasView);
 	void EndScene();
 

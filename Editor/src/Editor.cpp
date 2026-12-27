@@ -1416,7 +1416,21 @@ void Editor::DrawCanvas(Shared<Entity> entity) {
 		ImGui::TreeNodeSetOpen(ImGui::GetID((void*)typeid(Component::Canvas).hash_code()), true);
 	}
 	DrawComponent<Component::Canvas>("Canvas", entity, [this](auto& component) {
+		using Space = Component::Canvas::Space;
+
 		ImGui::Checkbox("Enable", &component->enable);
+		int space = static_cast<int>(component->space);
+		if (ImGui::Combo("Space", &space, "Screen\0World\0")) {
+			component->space = static_cast<Space>(space);
+			if (component->elements.empty()) {
+				// a new canvas, so start with a shape that fits a name and an HP bar
+				component->referenceResolution =
+					component->space == Space::World ? glm::vec2{400.0f, 100.0f} : Component::Canvas{}.referenceResolution;
+			}
+		}
+		ImGui::SetItemTooltip(
+			"Screen: on top of the scene\nWorld: at the entity, such as a name or an HP bar. Buttons cannot be clicked"
+		);
 		ImGui::DragFloat2(
 			"Reference",
 			glm::value_ptr(component->referenceResolution),
@@ -1426,9 +1440,26 @@ void Editor::DrawCanvas(Shared<Entity> entity) {
 			"%.0f",
 			ImGuiSliderFlags_AlwaysClamp
 		);
-		ImGui::SetItemTooltip("The size of the screen that the UI is made for");
-		ImGui::InputInt("Order", &component->order);
-		ImGui::SetItemTooltip("Canvases with a higher order are in front of the others");
+		if (component->space == Space::Screen) {
+			ImGui::SetItemTooltip("The size of the screen that the UI is made for");
+			ImGui::InputInt("Order", &component->order);
+			ImGui::SetItemTooltip("Canvases with a higher order are in front of the others");
+		} else {
+			ImGui::SetItemTooltip("The shape of the canvas, in the units of its elements");
+			DrawVec3Control("Offset", component->offset);
+			ImGui::DragFloat(
+				"Width", &component->worldWidth, 0.01f, 0.01f, 1000.0f, "%.2f m", ImGuiSliderFlags_AlwaysClamp
+			);
+			ImGui::SetItemTooltip("The size of the whole canvas in the world. The height follows from Reference");
+			ImGui::Checkbox("Billboard", &component->isBillboard);
+			ImGui::SetItemTooltip("Always face the camera, otherwise turn with the entity");
+			ImGui::Checkbox("Constant Size", &component->isConstantSize);
+			ImGui::SetItemTooltip(
+				"As large as it is %.0f m away, at any distance", Component::Canvas::CONSTANT_SIZE_DISTANCE
+			);
+			ImGui::Checkbox("Hidden By Objects", &component->isHiddenByObjects);
+			ImGui::SetItemTooltip("Otherwise it is also shown through the objects in front of it");
+		}
 		DrawElementList(component->elements);
 	});
 }

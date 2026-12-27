@@ -508,9 +508,9 @@ void Renderer::RenderOverlay(entt::registry& registry, const OverlaySetting& set
 	}
 }
 
-void Renderer::RenderUI(entt::registry& registry) {
+void Renderer::RenderUI(entt::registry& registry, const Rava::Camera& camera, bool showScreenSpace) {
 	if (m_currentCommandBuffer) {
-		m_uiRenderSystem->Render(m_frameInfo, registry, GetSceneExtent());
+		m_uiRenderSystem->Render(m_frameInfo, registry, camera, GetSceneExtent(), showScreenSpace);
 	}
 }
 

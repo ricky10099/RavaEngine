@@ -170,13 +170,30 @@ struct RigidBody {
 	}
 };
 
-// The UI of the game, on top of the scene. It does not use the Transform of the entity.
+// The UI of the game, on top of the scene or at the entity in the world.
 struct Canvas {
+	enum class Space {
+		Screen,
+		World  // such as a name or an HP bar, its buttons cannot be clicked
+	};
+
 	bool enable = true;
-	// The UI is made for this size of the screen, and scaled to fit in other ones.
+	Space space = Space::Screen;
+	// The UI is made for this size of the screen, and scaled to fit in other ones. In the world it is only the shape.
 	glm::vec2 referenceResolution{1920.0f, 1080.0f};
-	int order = 0;                            // canvases with a higher one are in front of the others
 	std::vector<Unique<UIElement>> elements;  // images, texts and buttons, the first one is in front
+
+	// only in the space of the screen
+	int order = 0;  // canvases with a higher one are in front of the others
+
+	// Only in the space of the world, where the middle of the bottom edge is at the position of the entity + offset.
+	glm::vec3 offset{0.0f, 2.0f, 0.0f};  // in meters, also turns with the entity when it is not a billboard
+	float worldWidth       = 2.0f;       // of the whole canvas, in meters
+	bool isBillboard       = true;       // always faces the camera, otherwise it faces the +Z of the entity
+	bool isConstantSize    = false;      // always as large as it is CONSTANT_SIZE_DISTANCE away from the camera
+	bool isHiddenByObjects = true;       // by the ones in front of it
+
+	static constexpr float CONSTANT_SIZE_DISTANCE = 10.0f;
 
 	// Only move it. A vector of Unique says that it can be copied, which EnTT would try.
 	Canvas()                             = default;
