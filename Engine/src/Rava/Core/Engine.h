@@ -85,7 +85,7 @@ class Engine {
 	Timestep m_timestep{0ms};
 	std::chrono::steady_clock::time_point m_timeLastFrame;
 	std::chrono::steady_clock::time_point m_fpsLastUpdateTime;
-	float m_targetFrameTime = 0.1f;
+	HANDLE m_frameTimer     = nullptr;
 	u32 m_frameCount        = 0;
 
 	static constexpr float PHYSICS_TIMESTEP = 1.0f / 60.0f;
@@ -101,6 +101,7 @@ class Engine {
 	void UpdateSceneAndEntities();
 	void RunSceneCode(const std::function<void()>& code);
 	void ChangeScene(Unique<Scene> scene);
+	void WaitForNextFrame() const;
 	void UpdateSceneCamera();
 	void UpdateRigidBodyTransform();
 };

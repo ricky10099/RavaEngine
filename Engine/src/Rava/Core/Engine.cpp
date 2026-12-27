@@ -19,11 +19,18 @@ Engine::Engine() {
 		ENGINE_CRITICAL("Engine already running!");
 	}
 
+	m_frameTimer =
+		CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_MODIFY_STATE | SYNCHRONIZE);
+
 	m_context = std::make_unique<Vulkan::Context>(&m_ravaWindow);
 	m_renderer.Init();
 }
 
-Engine::~Engine() {}
+Engine::~Engine() {
+	if (m_frameTimer) {
+		CloseHandle(m_frameTimer);
+	}
+}
 
 void Engine::Run() {
 	if (m_currentScene == nullptr) {
@@ -32,9 +39,6 @@ void Engine::Run() {
 
 	m_timeLastFrame = std::chrono::high_resolution_clock::now();
 	while (!m_ravaWindow.ShouldClose()) {
-		if (frameLimit != 0) {
-			m_targetFrameTime = 1.0f / frameLimit;
-		}
 		auto newTime    = std::chrono::high_resolution_clock::now();
 		m_timestep      = newTime - m_timeLastFrame;
 		m_timeLastFrame = newTime;
@@ -69,9 +73,31 @@ void Engine::Run() {
 
 		m_frameCount++;
 		UpdateTitleFPS(newTime);
+		WaitForNextFrame();
 		glfwPollEvents();
 	}
 	vkDeviceWaitIdle(VKContext->GetLogicalDevice());
+}
+
+void Engine::WaitForNextFrame() const {
+	if (frameLimit == 0) {
+		return;
+	}
+	using Clock          = std::chrono::steady_clock;
+	const auto nextFrame = m_timeLastFrame + std::chrono::nanoseconds(1s) / frameLimit;
+
+	// The timer can be a bit late, so do not sleep for the last part. A normal sleep can be 15 ms late.
+	const auto sleepTime = std::chrono::duration_cast<std::chrono::nanoseconds>(nextFrame - Clock::now() - 1ms);
+	if (m_frameTimer && sleepTime > 0ns) {
+		LARGE_INTEGER time;
+		time.QuadPart = -sleepTime.count() / 100;  // in units of 100 ns, negative from now on
+		if (SetWaitableTimer(m_frameTimer, &time, 0, nullptr, nullptr, FALSE)) {
+			WaitForSingleObject(m_frameTimer, INFINITE);
+		}
+	}
+	while (Clock::now() < nextFrame) {
+		std::this_thread::yield();
+	}
 }
 
 void Engine::LoadScene(Unique<Scene> scene) {
