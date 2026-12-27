@@ -293,14 +293,13 @@ void WireframeRenderSystem::AddColliders(entt::registry& registry) {
 void WireframeRenderSystem::AddBones(entt::registry& registry) {
 	auto view = registry.view<Rava::Component::Model, Rava::Component::Transform>();
 	for (auto entity : view) {
-		auto& mesh      = view.get<Rava::Component::Model>(entity);
-		auto& transform = view.get<Rava::Component::Transform>(entity);
+		auto& mesh = view.get<Rava::Component::Model>(entity);
 		if (!mesh.HasSkeleton()) {
 			continue;
 		}
 
 		LineBatch batch{};
-		batch.modelMatrix = transform.GetTransform() * mesh.offset.GetTransform();
+		batch.modelMatrix = Rava::Component::GetWorldMatrix(registry, entity) * mesh.offset.GetTransform();
 		batch.color       = BONE_COLOR;
 		batch.firstPoint  = static_cast<u32>(m_points.size());
 		batch.isBone      = true;

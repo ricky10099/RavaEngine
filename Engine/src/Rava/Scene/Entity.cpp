@@ -66,6 +66,71 @@ glm::vec3 Entity::GetScale() {
 	return GetComponent<Component::Transform>()->scale;
 }
 
+bool Entity::CanHaveParent(const Entity* parent) const {
+	if (!parent || parent->m_scene != m_scene || parent->IsDestroyed()) {
+		return false;
+	}
+	for (const Entity* entity = parent; entity; entity = entity->GetParent()) {
+		if (entity == this) {
+			return false;
+		}
+	}
+	return true;
+}
+
+bool Entity::SetParent(Entity* parent) {
+	if (!CanHaveParent(parent)) {
+		ENGINE_ERROR("{0} cannot be the parent of {1}", parent ? parent->GetName() : "nullptr", GetName());
+		return false;
+	}
+	const glm::mat4 matrix = GetWorldMatrix();
+	m_scene->GetRegistry().emplace_or_replace<Component::Parent>(m_entity, parent);
+	SetWorldMatrix(matrix);
+	return true;
+}
+
+void Entity::DetachParent() {
+	const glm::mat4 matrix = GetWorldMatrix();
+	if (m_scene->GetRegistry().remove<Component::Parent>(m_entity) > 0) {
+		SetWorldMatrix(matrix);
+	}
+}
+
+Entity* Entity::GetParent() const {
+	const auto* parent = m_scene->GetRegistry().try_get<Component::Parent>(m_entity);
+	return parent ? parent->entity : nullptr;
+}
+
+void Entity::SetWorldPosition(const glm::vec3& position) {
+	glm::mat4 matrix = GetWorldMatrix();
+	matrix[3]        = glm::vec4(position, 1.0f);
+	SetWorldMatrix(matrix);
+}
+
+void Entity::SetWorldMatrix(const glm::mat4& matrix) {
+	const glm::mat4 parentMatrix = Component::GetParentMatrix(m_scene->GetRegistry(), m_entity);
+	if (glm::determinant(glm::mat3(parentMatrix)) == 0.0f) {
+		return;  // everything is at the same place in a parent with a scale of 0
+	}
+	*GetComponent<Component::Transform>() = Component::Transform::FromMatrix(glm::inverse(parentMatrix) * matrix);
+}
+
+glm::vec3 Entity::GetWorldPosition() const {
+	return glm::vec3(GetWorldMatrix()[3]);
+}
+
+glm::vec3 Entity::GetWorldRotation() const {
+	return Component::GetWorldTransform(m_scene->GetRegistry(), m_entity).rotation;
+}
+
+glm::vec3 Entity::GetWorldScale() const {
+	return Component::GetWorldTransform(m_scene->GetRegistry(), m_entity).scale;
+}
+
+glm::mat4 Entity::GetWorldMatrix() const {
+	return Component::GetWorldMatrix(m_scene->GetRegistry(), m_entity);
+}
+
 std::string Entity::GetName() const {
 	return m_scene->GetRegistry().get<Component::Name>(m_entity).data;
 }

@@ -122,5 +122,12 @@ void Camera::SetTargetViewYXZ(glm::vec3 targetPosition, glm::vec3 targetRotation
 
 	m_targetPosition = targetPosition;
 	m_targetRotation = targetRotation;
+	for (int i = 0; i < 3; ++i) {
+		// turn the short way, such as from 179 to -179 degrees
+		const float difference = m_targetRotation[i] - m_rotation[i];
+		if (glm::abs(difference) > glm::pi<float>()) {
+			m_targetRotation[i] = m_rotation[i] + std::remainder(difference, glm::two_pi<float>());
+		}
+	}
 }
 }  // namespace Rava

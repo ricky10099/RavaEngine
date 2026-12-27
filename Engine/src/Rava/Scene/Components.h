@@ -21,6 +21,7 @@ struct Name {
 	void SetName(std::string_view name) { data = name; }
 };
 
+// Relative to the parent of the entity, or to the world without one.
 struct Transform {
 	glm::vec3 position = {0.0f, 0.0f, 0.0f};
 	glm::vec3 rotation = {0.0f, 0.0f, 0.0f};
@@ -39,9 +40,7 @@ struct Transform {
 		return glm::translate(glm::mat4(1.0f), position) * glm::toMat4(glm::quat(rotation)) * glm::scale(glm::mat4(1.0f), scale);
 	}
 
-	glm::mat3 NormalMatrix() const {
-		return glm::mat3_cast(glm::quat(rotation)) * (glm::mat3)glm::scale(glm::mat4(1.0f), 1.0f / scale);
-	}
+	static Transform FromMatrix(const glm::mat4& matrix);
 
 	Transform* SetPosition(const glm::vec3& dstPosition) {
 		position = dstPosition;
@@ -56,10 +55,20 @@ struct Transform {
 		return this;
 	}
 
-	glm::quat GetQuaternion() { return glm::quat(rotation); }
+	glm::quat GetQuaternion() const { return glm::quat(rotation); }
 
 	void Translate(const glm::vec3& translation) { position += translation; }
 };
+
+// The entity moves with another one. It is added by Entity::SetParent.
+struct Parent {
+	Entity* entity = nullptr;  // destroying it also destroys the entity with this component
+};
+
+// Where the entity is in the world, together with its parents. Without a parent it is the same as its Transform.
+glm::mat4 GetWorldMatrix(const entt::registry& registry, entt::entity entity);
+Transform GetWorldTransform(const entt::registry& registry, entt::entity entity);
+glm::mat4 GetParentMatrix(const entt::registry& registry, entt::entity entity);  // what the Transform is relative to
 
 struct Model {
 	Shared<MeshModel> model;  // nullptr when the file could not be loaded
@@ -156,10 +165,13 @@ struct RigidBody {
 	~RigidBody();
 
 	void CreateActor(Entity& entity);  // replaces the current actor
+	// The parent moves a dynamic one as well, and physics only moves it again after it is detached.
+	void SetMovedByParent(bool isMovedByParent);
 
 	physx::PxTransform GetPose(const Transform& transform) const {
 		return ToTransform(transform.position - offset.position, glm::quat(transform.rotation - offset.rotation));
 	}
+	physx::PxTransform GetPose(const entt::registry& registry, entt::entity entity) const;  // also with a parent
 
 	void UpdateMassAndInertia(float newDensity) {
 		density = newDensity;

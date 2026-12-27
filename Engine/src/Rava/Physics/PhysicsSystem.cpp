@@ -160,8 +160,9 @@ void PhysicsSystem::Update(Scene* scene, float deltaTime) const {
 	scene->GetPxScene()->fetchResults(true);
 
 	for (auto [entity, rigidBody, transform] : scene->GetRegistry().view<Component::RigidBody, Component::Transform>().each()) {
-		// static actors are only moved by their Transform
-		if (rigidBody.actor->getType() != physx::PxActorType::eRIGID_DYNAMIC) {
+		// static actors are only moved by their Transform, and the ones with a parent by that
+		if (rigidBody.actor->getType() != physx::PxActorType::eRIGID_DYNAMIC
+			|| scene->GetRegistry().all_of<Component::Parent>(entity)) {
 			continue;
 		}
 

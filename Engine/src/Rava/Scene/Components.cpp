@@ -3,6 +3,41 @@
 #include "Rava/Scene/Components.h"
 
 namespace Rava::Component {
+Transform Transform::FromMatrix(const glm::mat4& matrix) {
+	Transform transform;
+	transform.position = glm::vec3(matrix[3]);
+
+	glm::mat3 axes(matrix);
+	for (int i = 0; i < 3; ++i) {
+		transform.scale[i] = glm::length(axes[i]);
+	}
+	if (glm::determinant(axes) < 0.0f) {
+		transform.scale = -transform.scale;  // it is mirrored
+	}
+	if (transform.scale.x != 0.0f && transform.scale.y != 0.0f && transform.scale.z != 0.0f) {
+		for (int i = 0; i < 3; ++i) {
+			axes[i] /= transform.scale[i];
+		}
+		transform.rotation = glm::eulerAngles(glm::quat_cast(axes));
+	}
+	return transform;
+}
+
+glm::mat4 GetWorldMatrix(const entt::registry& registry, entt::entity entity) {
+	const glm::mat4 matrix = registry.get<Transform>(entity).GetTransform();
+	return registry.all_of<Parent>(entity) ? GetParentMatrix(registry, entity) * matrix : matrix;
+}
+
+Transform GetWorldTransform(const entt::registry& registry, entt::entity entity) {
+	return registry.all_of<Parent>(entity) ? Transform::FromMatrix(GetWorldMatrix(registry, entity))
+										   : registry.get<Transform>(entity);
+}
+
+glm::mat4 GetParentMatrix(const entt::registry& registry, entt::entity entity) {
+	const auto* parent = registry.try_get<Parent>(entity);
+	return parent ? GetWorldMatrix(registry, parent->entity->GetEntityID()) : glm::mat4(1.0f);
+}
+
 RigidBody::RigidBody(
 	Entity& entity, PhysicsSystem::ColliderType colliderType, bool isTrigger, bool isDynamic, physx::PxMaterial* pxMaterial
 )
@@ -20,7 +55,7 @@ RigidBody::RigidBody(
 }
 
 void RigidBody::CreateActor(Entity& entity) {
-	physx::PxTransform localTm(GetPose(*entity.GetComponent<Transform>()));
+	physx::PxTransform localTm(GetPose(entity.GetScene()->GetRegistry(), entity.GetEntityID()));
 	syncedPose = localTm;
 	colliderLines.clear();
 
@@ -64,7 +99,7 @@ void RigidBody::CreateActor(Entity& entity) {
 		case PhysicsSystem::ColliderType::Box: {
 			physx::PxBoxGeometry box;
 			if (hasModel) {
-				box = physx::PxBoxGeometry(ToVec3(entity.GetScale() * (upper - lower) / 2.0f));
+				box = physx::PxBoxGeometry(ToVec3(entity.GetWorldScale() * (upper - lower) / 2.0f));
 			} else {
 				box = physx::PxBoxGeometry(0.5f, 0.5f, 0.5f);
 			}
@@ -94,14 +129,14 @@ void RigidBody::CreateActor(Entity& entity) {
 		}
 		case PhysicsSystem::ColliderType::ConvexMesh: {
 			const auto convexMesh = Engine::s_Instance->GetPhysicsSystem().CreateConvexMesh(*meshModel);
-			physx::PxConvexMeshGeometry convexGeometry(convexMesh, physx::PxMeshScale(ToVec3(entity.GetScale())));
+			physx::PxConvexMeshGeometry convexGeometry(convexMesh, physx::PxMeshScale(ToVec3(entity.GetWorldScale())));
 			physx::PxRigidActorExt::createExclusiveShape(*actor, convexGeometry, *material, flags);
 			break;
 		}
 		case PhysicsSystem::ColliderType::TriangleMesh: {
 			const auto triangleMesh =
 				Engine::s_Instance->GetPhysicsSystem().CreateTriangleMesh(*meshModel);
-			physx::PxTriangleMeshGeometry meshGeometry(triangleMesh, physx::PxMeshScale(ToVec3(entity.GetScale())));
+			physx::PxTriangleMeshGeometry meshGeometry(triangleMesh, physx::PxMeshScale(ToVec3(entity.GetWorldScale())));
 			physx::PxRigidActorExt::createExclusiveShape(*actor, meshGeometry, *material, flags);
 			break;
 		}
@@ -112,7 +147,7 @@ void RigidBody::CreateActor(Entity& entity) {
 	bool isCentered = shapeType == PhysicsSystem::ColliderType::Box || shapeType == PhysicsSystem::ColliderType::Sphere
 				   || shapeType == PhysicsSystem::ColliderType::Capsule;
 	if (hasModel && isCentered) {
-		const physx::PxTransform center(ToVec3(entity.GetScale() * (lower + upper) / 2.0f));
+		const physx::PxTransform center(ToVec3(entity.GetWorldScale() * (lower + upper) / 2.0f));
 		shape->setLocalPose(center);
 		if (isDynamic) {
 			static_cast<physx::PxRigidDynamic*>(actor.get())->setCMassLocalPose(center);
@@ -120,6 +155,30 @@ void RigidBody::CreateActor(Entity& entity) {
 	}
 
 	UpdateMassAndInertia(density);
+}
+
+void RigidBody::SetMovedByParent(bool isMovedByParent) {
+	auto* dynamicActor = actor->is<physx::PxRigidDynamic>();
+	if (!dynamicActor
+		|| dynamicActor->getRigidBodyFlags().isSet(physx::PxRigidBodyFlag::eKINEMATIC) == isMovedByParent) {
+		return;
+	}
+	dynamicActor->setRigidBodyFlag(physx::PxRigidBodyFlag::eKINEMATIC, isMovedByParent);
+	if (!isMovedByParent && dynamicActor->getScene()) {
+		dynamicActor->wakeUp();
+	}
+}
+
+physx::PxTransform RigidBody::GetPose(const entt::registry& registry, entt::entity entity) const {
+	if (!registry.all_of<Parent>(entity)) {
+		return GetPose(registry.get<Transform>(entity));
+	}
+	// the offset turns with the parent
+	const Transform world    = GetWorldTransform(registry, entity);
+	const glm::quat rotation = world.GetQuaternion();
+	return ToTransform(
+		world.position - rotation * offset.position, rotation * glm::inverse(offset.GetQuaternion())
+	);
 }
 
 RigidBody::~RigidBody() {

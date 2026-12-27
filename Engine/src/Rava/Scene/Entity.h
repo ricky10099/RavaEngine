@@ -46,7 +46,25 @@ class Entity {
 	glm::vec3 GetRotation();
 	glm::vec3 GetScale();
 
+	// Moves this entity with another one of the scene, and destroys it with that one. It stays where it is in the world,
+	// but its position, rotation and scale are relative to the parent from now on.
+	// false, with an error in the log, when that is not possible, such as when the parent is a child of this entity.
+	bool SetParent(Entity* parent);
+	bool SetParent(const Shared<Entity>& parent) { return SetParent(parent.get()); }
+	void DetachParent();  // it also stays where it is
+	bool CanHaveParent(const Entity* parent) const;
+	Entity* GetParent() const;  // nullptr when it has none
+
+	// These are the same as without World when the entity has no parent.
+	void SetWorldPosition(const glm::vec3& position);
+	void SetWorldMatrix(const glm::mat4& matrix);
+	glm::vec3 GetWorldPosition() const;
+	glm::vec3 GetWorldRotation() const;
+	glm::vec3 GetWorldScale() const;
+	glm::mat4 GetWorldMatrix() const;
+
 	entt::entity GetEntityID() const { return m_entity; }
+	Scene* GetScene() const { return m_scene; }
 	std::string GetName() const;
 
 
@@ -80,9 +98,6 @@ class Entity {
 	}
 
    protected:
-	// const Entity* m_parent;
-	// std::vector<std::shared_ptr<Entity>> m_children;
-
 	// EnTT moves components when another entity is destroyed, so do not store pointers to them.
 	entt::entity m_entity{entt::null};
 	Scene* m_scene = nullptr;

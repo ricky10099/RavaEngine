@@ -26,10 +26,11 @@
 namespace Rava {
 
 namespace {
-constexpr auto SCENES_DIR  = "Assets/Scenes";
-constexpr float GIZMO_SIZE = 64.0f;  // in pixels
-constexpr float CLICK_SIZE = 3.0f;   // in pixels, moving the mouse further than this is not a click
-Editor* s_instance         = nullptr;  // for the callback of the window
+constexpr auto SCENES_DIR     = "Assets/Scenes";
+constexpr auto ENTITY_PAYLOAD = "Entity";  // a pointer to the one that is dragged
+constexpr float GIZMO_SIZE    = 64.0f;     // in pixels
+constexpr float CLICK_SIZE    = 3.0f;      // in pixels, moving the mouse further than this is not a click
+Editor* s_instance            = nullptr;   // for the callback of the window
 }  // namespace
 
 Editor::Editor(Engine& engine)
@@ -725,20 +726,33 @@ void Editor::DrawProperties() {
 void Editor::DrawSceneHierarchy(Scene* scene) {
 	ImGui::Begin("Scene Hierarchy");
 
-	auto& entities = scene->GetAllEntities();
-	for (u32 i = 0; i < scene->GetEntitySize(); ++i) {
-		if (DrawEntityNode(scene, scene->GetEntity(i), i)) {
-			auto item = entities[i];
-			if (ImGui::IsItemActive() && !ImGui::IsItemHovered()) {
-				int n_next = i + (ImGui::GetMouseDragDelta(0).y < 0.f ? -1 : 1);
-				if (n_next >= 0 && n_next < scene->GetEntitySize()) {
-					entities[i]      = entities[n_next];
-					entities[n_next] = item;
-					ImGui::ResetMouseDragDelta();
-				}
-			}
-		} else {
-			break;
+	EntityTree tree;
+	for (const auto& entity : scene->GetAllEntities()) {
+		tree[entity->GetParent()].push_back(entity);
+	}
+
+	std::function<void()> change;  // of the entities, after all of them are drawn
+	for (const auto& entity : tree[nullptr]) {
+		DrawEntityNode(scene, entity, tree, change);
+	}
+	m_shownEntity = m_selectedEntity.get();
+
+	// dropped below the list
+	const ImVec2 listEnd = ImGui::GetCursorScreenPos();
+	const ImRect blank(listEnd, ImGui::GetCurrentWindow()->InnerRect.Max);
+	if (blank.GetHeight() > 0.0f && ImGui::BeginDragDropTargetCustom(blank, ImGui::GetID("Blank"))) {
+		if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(ENTITY_PAYLOAD)) {
+			change = [scene, entity = *static_cast<Entity* const*>(payload->Data)] {
+				MoveEntity(scene, entity, nullptr, nullptr, false);
+			};
+		}
+		ImGui::EndDragDropTarget();
+	}
+
+	if (change) {
+		change();
+		if (m_selectedEntity && m_selectedEntity->IsDestroyed()) {
+			m_selectedEntity = {};
 		}
 	}
 
@@ -774,9 +788,7 @@ bool Editor::DrawGizmo(const glm::vec2& position, const glm::vec2& size) {
 	ImGuizmo::SetGizmoSizeClipSpace(GIZMO_SIZE * 2.0f / glm::max(size.x, size.y));  // the same in every viewport
 
 	if (m_selectedEntity && m_gizmoType != -1) {
-		auto& transform =
-			m_engine.GetCurrentScene()->GetRegistry().get<Component::Transform>(m_selectedEntity->GetEntityID());
-		glm::mat4 mat4 = transform.GetTransform();
+		glm::mat4 matrix = m_selectedEntity->GetWorldMatrix();
 
 		bool snap       = Input::IsKeyPressing(Key::LeftControl);
 		float snapValue = 0.5f;
@@ -790,23 +802,13 @@ bool Editor::DrawGizmo(const glm::vec2& position, const glm::vec2& size) {
 			glm::value_ptr(projectionMatrix),
 			(ImGuizmo::OPERATION)m_gizmoType,
 			ImGuizmo::LOCAL,
-			glm::value_ptr(mat4),
+			glm::value_ptr(matrix),
 			nullptr,
 			snap ? snapValues : nullptr
 		);
 
-		glm::vec3 translation;
-		glm::quat rotation;
-		glm::vec3 scale;
-		glm::vec3 skew;
-		glm::vec4 perspective;
-		glm::decompose(mat4, scale, rotation, translation, skew, perspective);
-		glm::vec3 rotationEuler = glm::eulerAngles(rotation);
-
 		if (ImGuizmo::IsUsing()) {
-			transform.SetPosition(translation);
-			transform.SetRotation(rotationEuler);
-			transform.SetScale(scale);
+			m_selectedEntity->SetWorldMatrix(matrix);
 		}
 		return ImGuizmo::IsOver();
 	}
@@ -898,11 +900,11 @@ Shared<Entity> Editor::PickEntity(const glm::vec2& position, const glm::vec2& si
 		}
 	};
 	for (const auto& entity : m_engine.GetCurrentScene()->GetAllEntities()) {
-		const auto& transform = *entity->GetComponent<Component::Transform>();
+		const glm::mat4 world = entity->GetWorldMatrix();
 		if (entity->HasComponent<Component::Model>()) {
 			const auto& mesh = *entity->GetComponent<Component::Model>();
 			if (mesh.model) {
-				const glm::mat4 worldToModel = glm::inverse(transform.GetTransform() * mesh.offset.GetTransform());
+				const glm::mat4 worldToModel = glm::inverse(world * mesh.offset.GetTransform());
 				const bool isAnimated        = entity->HasComponent<Component::Animation>();
 				checkHit(
 					entity,
@@ -912,9 +914,10 @@ Shared<Entity> Editor::PickEntity(const glm::vec2& position, const glm::vec2& si
 		}
 		if (entity->HasComponent<Component::PointLight>()) {
 			// it is drawn as a circle that faces the camera
-			const glm::vec3 line = glm::vec3(end - start);
-			const float hit      = glm::dot(transform.position - glm::vec3(start), line) / glm::dot(line, line);
-			const float distance = glm::distance(glm::vec3(start) + line * hit, transform.position);
+			const glm::vec3 center = glm::vec3(world[3]);
+			const glm::vec3 line   = glm::vec3(end - start);
+			const float hit        = glm::dot(center - glm::vec3(start), line) / glm::dot(line, line);
+			const float distance   = glm::distance(glm::vec3(start) + line * hit, center);
 			if (hit >= 0.0f && distance <= entity->GetComponent<Component::PointLight>()->radius) {
 				checkHit(entity, hit);
 			}
@@ -1208,48 +1211,130 @@ bool Editor::DrawElementFrame(const Shared<Entity>& canvasEntity, const glm::vec
 	return isMouseOver;
 }
 
-bool Editor::DrawEntityNode(Scene* scene, const Shared<Entity>& entity, u32 index) {
-	auto& name = entity->GetComponent<Component::Name>()->data;
+// Draws the children of the entity as well.
+void Editor::DrawEntityNode(
+	Scene* scene, const Shared<Entity>& entity, const EntityTree& tree, std::function<void()>& change
+) {
+	const auto children    = tree.find(entity.get());
+	const bool hasChildren = children != tree.end();
 
-	// ImGuiTreeNodeFlags flags = ((m_selectedEntity == entity) ? ImGuiTreeNodeFlags_Selected : 0) |
-	// ImGuiTreeNodeFlags_OpenOnArrow;
-	//  flags |= ImGuiTreeNodeFlags_SpanAvailWidth;
-	ImGui::Selectable(std::string(name + "##" + std::to_string((u32)entity->GetEntityID())).data(), m_selectedEntity == entity);
-	// bool opened = ImGui::TreeNodeEx((void*)entity.get(), flags, name.data());
+	if (hasChildren && m_selectedEntity && m_selectedEntity.get() != m_shownEntity) {
+		// show an entity that was selected somewhere else, such as in the viewport
+		for (const Entity* parent = m_selectedEntity->GetParent(); parent; parent = parent->GetParent()) {
+			if (parent == entity.get()) {
+				ImGui::SetNextItemOpen(true);
+			}
+		}
+	}
 
-	if (ImGui::IsItemClicked()) {
+	ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_DefaultOpen
+							 | ImGuiTreeNodeFlags_SpanAvailWidth;
+	flags |= hasChildren ? ImGuiTreeNodeFlags_None : ImGuiTreeNodeFlags_Leaf;
+	flags |= m_selectedEntity == entity ? ImGuiTreeNodeFlags_Selected : ImGuiTreeNodeFlags_None;
+	const bool isOpen = ImGui::TreeNodeEx(entity.get(), flags, "%s", entity->GetName().c_str());
+
+	if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) {
 		m_selectedEntity  = entity;
 		m_selectedElement = nullptr;
 	}
+	DrawEntityMenu(scene, entity, change);
 
-	bool entityDeleted = false;
-	if (ImGui::BeginPopupContextItem()) {
-		if (ImGui::MenuItem("Delete Entity")) {
-			entityDeleted = true;
+	if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceNoHoldToOpenOthers)) {
+		Entity* dragged = entity.get();
+		ImGui::SetDragDropPayload(ENTITY_PAYLOAD, &dragged, sizeof(dragged));
+		ImGui::TextUnformatted(entity->GetName().c_str());
+		ImGui::EndDragDropSource();
+	}
+	if (ImGui::BeginDragDropTarget()) {
+		const ImGuiDragDropFlags dropFlags =
+			ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect;
+		if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(ENTITY_PAYLOAD, dropFlags)) {
+			// near the upper or lower edge it is put above or below this one, otherwise it becomes a child of it
+			const ImVec2 min     = ImGui::GetItemRectMin();
+			const ImVec2 max     = ImGui::GetItemRectMax();
+			const float place    = (ImGui::GetMousePos().y - min.y) / (max.y - min.y);
+			const bool isAbove   = place < 0.25f;
+			const bool isBelow   = place > 0.75f;
+			Entity* parent       = isAbove || isBelow ? entity->GetParent() : entity.get();
+			Entity* neighbor     = isAbove || isBelow ? entity.get() : nullptr;
+			bool isBelowNeighbor = isBelow;
+			if (isBelow && isOpen && hasChildren) {
+				// this place is above the first child
+				parent          = entity.get();
+				neighbor        = children->second.front().get();
+				isBelowNeighbor = false;
+			}
+
+			const ImU32 color = ImGui::GetColorU32(ImGuiCol_DragDropTarget);
+			if (isAbove || isBelow) {
+				const float lineY = isBelow ? max.y : min.y;
+				ImGui::GetWindowDrawList()->AddLine({min.x, lineY}, {max.x, lineY}, color, 3.0f);
+			} else {
+				ImGui::GetWindowDrawList()->AddRect(min, max, color, 0.0f, 0, 2.0f);
+			}
+			if (payload->IsDelivery()) {
+				change = [=, dragged = *static_cast<Entity* const*>(payload->Data)] {
+					MoveEntity(scene, dragged, parent, neighbor, isBelowNeighbor);
+				};
+			}
 		}
-
-		ImGui::EndPopup();
+		ImGui::EndDragDropTarget();
 	}
 
-	// if (opened) {
-	// ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
-	// bool opened              = ImGui::TreeNodeEx((void*)9817239, flags, entity->GetName().data());
-	// if (opened) {
-	//	ImGui::TreePop();
-	// }
-	// ImGui::TreePop();
-	//}
-
-	if (entityDeleted) {
-		// entity refers to an element of the scene's list, so compare it before the list changes
-		if (m_selectedEntity == entity) {
-			m_selectedEntity = {};
+	if (isOpen) {
+		if (hasChildren) {
+			for (const auto& child : children->second) {
+				DrawEntityNode(scene, child, tree, change);
+			}
 		}
-		scene->DestroyEntity(index);
-		return false;
+		ImGui::TreePop();
+	}
+}
+
+void Editor::DrawEntityMenu(Scene* scene, const Shared<Entity>& entity, std::function<void()>& change) {
+	if (!ImGui::BeginPopupContextItem()) {
+		return;
+	}
+	if (ImGui::MenuItem("Create Empty Child")) {
+		change = [this, scene, entity] {
+			auto child = scene->CreateEntity<Entity>("Empty Entity");
+			child->SetParent(entity);
+			*child->GetComponent<Component::Transform>() = {};  // at the parent
+			m_selectedEntity = child;
+		};
+	}
+	if (ImGui::MenuItem("Detach From Parent", nullptr, false, entity->GetParent() != nullptr)) {
+		change = [entity] { entity->DetachParent(); };
+	}
+	if (ImGui::MenuItem("Delete Entity")) {
+		change = [entity] { entity->Destroy(); };
+	}
+	ImGui::SetItemTooltip("Also deletes its children");
+	ImGui::EndPopup();
+}
+
+// Puts the entity above or below the neighbor in the list, or at the end without one. parent can be nullptr.
+void Editor::MoveEntity(Scene* scene, Entity* entity, Entity* parent, const Entity* neighbor, bool isBelow) {
+	auto& entities  = scene->GetAllEntities();
+	const auto item = std::ranges::find(entities, entity, &Shared<Entity>::get);
+	// the game can destroy the entity while it is dragged
+	if (item == entities.end() || entity == neighbor || (parent && !entity->CanHaveParent(parent))) {
+		return;
 	}
 
-	return true;
+	const Shared<Entity> moved = *item;
+	entities.erase(item);
+	auto place = neighbor ? std::ranges::find(entities, neighbor, &Shared<Entity>::get) : entities.end();
+	if (place != entities.end() && isBelow) {
+		++place;
+	}
+	entities.insert(place, moved);
+
+	if (!parent) {
+		entity->DetachParent();
+	} else if (parent != entity->GetParent()) {
+		entity->SetParent(parent);
+	}
 }
 
 void Editor::DrawComponents(Shared<Entity> entity) {
@@ -1284,8 +1369,22 @@ void Editor::DrawComponents(Shared<Entity> entity) {
 
 	ImGui::PopItemWidth();
 
+	DrawComponent<Component::Parent>(
+		"Parent",
+		entity,
+		[&entity](auto& component) {
+			ImGui::AlignTextToFramePadding();
+			ImGui::TextUnformatted(component->entity->GetName().c_str());
+			ImGui::SameLine();
+			if (ImGui::Button("Detach")) {
+				entity->DetachParent();
+			}
+		},
+		false
+	);
+
 	DrawComponent<Component::Transform>(
-		"Transform",
+		entity->GetParent() ? "Transform (from the parent)" : "Transform",
 		entity,
 		[](auto& component) {
 			DrawVec3Control("Position", component->position);
@@ -1759,6 +1858,7 @@ void Editor::DrawRigidBody(Shared<Entity> entity) {
 		bool isMesh = component->colliderType == ColliderType::TriangleMesh;
 		ImGui::BeginDisabled(isMesh || component->colliderType == ColliderType::Plane);
 		changed |= ImGui::Checkbox("Dynamic (moved by physics)", &component->isDynamic);
+		ImGui::SetItemTooltip("While the entity has a parent, it is moved by that instead");
 		ImGui::EndDisabled();
 		ImGui::BeginDisabled(isMesh);
 		changed |= ImGui::Checkbox("Trigger", &component->isTrigger);
@@ -1832,6 +1932,9 @@ void Editor::DrawVec3Control(const std::string& label, glm::vec3& values, float 
 	ImGuiIO& io   = ImGui::GetIO();
 	auto boldFont = io.Fonts->Fonts[0];
 
+	// calculating with a parent can leave something like 1e-7 instead of 0
+	const auto getFormat = [](float value) { return glm::abs(value) < 0.00005f ? "0" : "%g"; };
+
 	ImGui::PushID(label.c_str());
 
 	ImGui::Columns(2);
@@ -1856,7 +1959,7 @@ void Editor::DrawVec3Control(const std::string& label, glm::vec3& values, float 
 	ImGui::PopStyleColor(3);
 
 	ImGui::SameLine();
-	ImGui::DragFloat("##X", &values.x, 0.1f, 0.0f, 0.0f, "%g");
+	ImGui::DragFloat("##X", &values.x, 0.1f, 0.0f, 0.0f, getFormat(values.x));
 	ImGui::PopItemWidth();
 
 	ImGui::SameLine();
@@ -1871,7 +1974,7 @@ void Editor::DrawVec3Control(const std::string& label, glm::vec3& values, float 
 	ImGui::PopStyleColor(3);
 
 	ImGui::SameLine();
-	ImGui::DragFloat("##Y", &values.y, 0.1f, 0.0f, 0.0f, "%g");
+	ImGui::DragFloat("##Y", &values.y, 0.1f, 0.0f, 0.0f, getFormat(values.y));
 	ImGui::PopItemWidth();
 
 	ImGui::SameLine();
@@ -1886,7 +1989,7 @@ void Editor::DrawVec3Control(const std::string& label, glm::vec3& values, float 
 	ImGui::PopStyleColor(3);
 
 	ImGui::SameLine();
-	ImGui::DragFloat("##Z", &values.z, 0.1f, 0.0f, 0.0f, "%g");
+	ImGui::DragFloat("##Z", &values.z, 0.1f, 0.0f, 0.0f, getFormat(values.z));
 	ImGui::PopItemWidth();
 	ImGui::PopStyleVar();
 	ImGui::Columns(1);

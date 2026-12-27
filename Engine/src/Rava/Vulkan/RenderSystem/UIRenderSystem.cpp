@@ -102,14 +102,14 @@ std::vector<UIRenderSystem::PlacedCanvas> UIRenderSystem::PlaceWorldCanvases(
 	const glm::quat cameraRotation = glm::quat_cast(glm::mat3(camera.GetInverseView()));
 
 	std::vector<PlacedCanvas> canvases;
-	for (auto [entity, canvas, transform] :
-		 registry.view<Rava::Component::Canvas, Rava::Component::Transform>().each()) {
+	for (auto [entity, canvas] : registry.view<Rava::Component::Canvas>().each()) {
 		if (!canvas.enable || canvas.space != Rava::Component::Canvas::Space::World || canvas.elements.empty()
 			|| canvas.worldWidth <= 0.0f) {
 			continue;
 		}
 
-		const glm::quat rotation = canvas.isBillboard ? cameraRotation : glm::quat(transform.rotation);
+		const auto transform     = Rava::Component::GetWorldTransform(registry, entity);
+		const glm::quat rotation = canvas.isBillboard ? cameraRotation : transform.GetQuaternion();
 		const glm::vec3 offset   = canvas.isBillboard ? canvas.offset : rotation * canvas.offset;
 		const glm::vec3 position = transform.position + offset;
 		const float distance     = -(camera.GetView() * glm::vec4(position, 1.0f)).z;

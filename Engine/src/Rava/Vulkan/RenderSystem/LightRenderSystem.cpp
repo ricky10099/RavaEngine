@@ -61,12 +61,11 @@ void LightRenderSystem::Update(FrameInfo& frameInfo, GlobalUbo& ubo, entt::regis
 		auto view = registry.view<Rava::Component::PointLight, Rava::Component::Transform>();
 		for (auto entity : view) {
 			auto& pointLight = view.get<Rava::Component::PointLight>(entity);
-			auto& transform  = view.get<Rava::Component::Transform>(entity);
 
 			ENGINE_ASSERT(lightIndex < MAX_LIGHTS, "Point lights exceed maximum specified");
 
 			// copy light to ubo
-			ubo.pointLights[lightIndex].position = glm::vec4(transform.position, 1.0f);
+			ubo.pointLights[lightIndex].position = Rava::Component::GetWorldMatrix(registry, entity)[3];
 			ubo.pointLights[lightIndex].color    = glm::vec4(pointLight.color, pointLight.lightIntensity);
 
 			lightIndex += 1;
@@ -80,12 +79,12 @@ void LightRenderSystem::Update(FrameInfo& frameInfo, GlobalUbo& ubo, entt::regis
 		auto view      = registry.view<Rava::Component::DirectionalLight, Rava::Component::Transform>();
 		for (auto entity : view) {
 			auto& directionalLight = view.get<Rava::Component::DirectionalLight>(entity);
-			auto& transform        = view.get<Rava::Component::Transform>(entity);
+			const auto world       = Rava::Component::GetWorldTransform(registry, entity);
 
 			ENGINE_ASSERT(lightIndex < MAX_LIGHTS);
 
 			// copy light to ubo
-			ubo.directionalLight.direction = glm::vec4(transform.GetQuaternion() * directionalLight.direction, 0.0f);
+			ubo.directionalLight.direction = glm::vec4(world.GetQuaternion() * directionalLight.direction, 0.0f);
 			ubo.directionalLight.color     = glm::vec4(directionalLight.color, directionalLight.lightIntensity);
 
 			lightIndex++;
@@ -111,10 +110,9 @@ void LightRenderSystem::Render(FrameInfo& frameInfo, entt::registry& registry) {
 	auto view = registry.view<Rava::Component::PointLight, Rava::Component::Transform>();
 	for (auto entity : view) {
 		auto& pointLight = view.get<Rava::Component::PointLight>(entity);
-		auto& transform  = view.get<Rava::Component::Transform>(entity);
 
 		PointLightPushConstants push{};
-		push.position = glm::vec4(transform.position, 1.f);
+		push.position = Rava::Component::GetWorldMatrix(registry, entity)[3];
 		push.color    = glm::vec4(pointLight.color, pointLight.lightIntensity);
 
 		push.radius = pointLight.radius;

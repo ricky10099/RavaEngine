@@ -54,16 +54,15 @@ void ModelAnimationSystem::Render(FrameInfo& frameInfo, entt::registry& registry
 
 	auto view2 = registry.view<Rava::Component::Model, Rava::Component::Transform, Rava::Component::Animation>();
 	for (auto entity : view2) {
-		auto& mesh      = view2.get<Rava::Component::Model>(entity);
-		auto& transform = view2.get<Rava::Component::Transform>(entity);
+		auto& mesh = view2.get<Rava::Component::Model>(entity);
 
 		// ModelRenderSystem draws the models without skeleton
 		if (!mesh.HasSkeleton()) {
 			continue;
 		}
 		EntityPushConstantData push{};
-		push.modelMatrix  = transform.GetTransform() * mesh.offset.GetTransform();
-		push.normalMatrix = transform.NormalMatrix() * mesh.offset.NormalMatrix();
+		push.modelMatrix  = Rava::Component::GetWorldMatrix(registry, entity) * mesh.offset.GetTransform();
+		push.normalMatrix = glm::transpose(glm::inverse(glm::mat3(push.modelMatrix)));
 
 		vkCmdPushConstants(
 			frameInfo.commandBuffer,

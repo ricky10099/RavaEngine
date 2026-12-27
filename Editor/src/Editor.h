@@ -70,6 +70,7 @@ class Editor : public EngineLayer {
 	bool m_isMovingCamera  = false;  // since the right button was pressed in the viewport
 
 	Shared<Entity> m_selectedEntity = nullptr;
+	Entity* m_shownEntity           = nullptr;  // the selected one when the Scene Hierarchy was drawn, only to compare
 	int m_gizmoType;
 
 	// Changes the selected element while the left mouse button is held in the Canvas panel.
@@ -146,7 +147,11 @@ class Editor : public EngineLayer {
 	void SelectElement(const Shared<Entity>& canvasEntity, const glm::vec2& position);
 	void StartElementDrag(const glm::ivec2& side, bool canSelect);
 	bool DrawElementFrame(const Shared<Entity>& canvasEntity, const glm::vec2& position);
-	bool DrawEntityNode(Scene* scene, const Shared<Entity>& entity, u32 index);
+	// nullptr has the entities without a parent
+	using EntityTree = std::unordered_map<const Entity*, std::vector<Shared<Entity>>>;
+	void DrawEntityNode(Scene* scene, const Shared<Entity>& entity, const EntityTree& tree, std::function<void()>& change);
+	void DrawEntityMenu(Scene* scene, const Shared<Entity>& entity, std::function<void()>& change);
+	static void MoveEntity(Scene* scene, Entity* entity, Entity* parent, const Entity* neighbor, bool isBelow);
 	void DrawComponents(Shared<Entity> entity);
 	template <typename T>
 	void DisplayAddComponentEntry(const std::string& entryName);

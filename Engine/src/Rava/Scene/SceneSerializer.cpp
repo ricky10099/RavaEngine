@@ -455,7 +455,6 @@ struct ComponentLoader {
 	void (*load)(const Json& json, Entity& entity);
 };
 
-// In this order, because the size of a collider comes from the model and the transform.
 const std::vector<ComponentLoader> COMPONENT_LOADERS{
 	{"Transform", [](const Json& json, Entity& entity) {
 		 auto* transform = entity.GetComponent<Component::Transform>();
@@ -468,9 +467,21 @@ const std::vector<ComponentLoader> COMPONENT_LOADERS{
 	{"Camera", LoadCamera},
 	{"PointLight", LoadPointLight},
 	{"DirectionalLight", LoadDirectionalLight},
-	{"RigidBody", LoadRigidBody},
 	{"Canvas", LoadCanvas},
 };
+
+// after the parents, because the size of a collider comes from the model and the scale in the world
+const std::vector<ComponentLoader> LATE_COMPONENT_LOADERS{
+	{"RigidBody", LoadRigidBody},
+};
+
+void LoadComponents(const Json& json, Entity& entity, const std::vector<ComponentLoader>& loaders) {
+	for (auto& loader : loaders) {
+		if (json.contains(loader.name)) {
+			loader.load(json.at(loader.name), entity);
+		}
+	}
+}
 
 void LoadEntity(const Json& json, Scene& scene) {
 	std::string name = json.at("name").get<std::string>();
@@ -484,18 +495,25 @@ void LoadEntity(const Json& json, Scene& scene) {
 	const Json& components = json.at("components");
 	// do not skip an unknown component, it would be lost when the scene is saved again
 	for (auto& [componentName, value] : components.items()) {
-		bool known = std::any_of(COMPONENT_LOADERS.begin(), COMPONENT_LOADERS.end(), [&](auto& loader) {
-			return loader.name == componentName;
-		});
+		const bool known = std::ranges::contains(COMPONENT_LOADERS, componentName, &ComponentLoader::name)
+						|| std::ranges::contains(LATE_COMPONENT_LOADERS, componentName, &ComponentLoader::name);
 		if (!known) {
 			throw std::runtime_error("unknown component '" + componentName + "'");
 		}
 	}
-	for (auto& loader : COMPONENT_LOADERS) {
-		if (components.contains(loader.name)) {
-			loader.load(components.at(loader.name), *entity);
-		}
+	LoadComponents(components, *entity, COMPONENT_LOADERS);
+}
+
+void LoadParent(const Json& json, Scene& scene, Entity& entity) {
+	if (!json.contains("parent")) {
+		return;
 	}
+	const size_t index = json.at("parent").get<size_t>();
+	Entity* parent     = index < scene.GetEntitySize() ? scene.GetEntity(static_cast<u32>(index)).get() : nullptr;
+	if (!entity.CanHaveParent(parent)) {
+		throw std::runtime_error("the entity " + std::to_string(index) + " of the list cannot be its parent");
+	}
+	entity.AddComponent<Component::Parent>(parent);  // SetParent would change the Transform
 }
 }  // namespace
 
@@ -510,8 +528,9 @@ std::string SceneSerializer::ToText(Scene& scene) {
 	}
 	json["type"] = sceneType;
 
-	json["entities"] = Json::array();
-	for (auto& entity : scene.GetAllEntities()) {
+	json["entities"]     = Json::array();
+	const auto& entities = scene.GetAllEntities();
+	for (auto& entity : entities) {
 		std::string entityType = TypeRegistry::GetEntityType(*entity);
 		if (entityType.empty()) {
 			ENGINE_WARN("The class of the entity '{0}' is not registered, it is saved without its code", entity->GetName());
@@ -521,6 +540,10 @@ std::string SceneSerializer::ToText(Scene& scene) {
 		Json entityJson;
 		entityJson["name"] = entity->GetName();
 		entityJson["type"] = entityType;
+		if (const Entity* parent = entity->GetParent()) {
+			// names can be used more than once, so it is the place in this list, from 0
+			entityJson["parent"] = std::ranges::find(entities, parent, &Shared<Entity>::get) - entities.begin();
+		}
 
 		Json components = Json::object();
 		SaveComponent<Component::Transform>(components, "Transform", *entity);
@@ -556,13 +579,23 @@ Unique<Scene> SceneSerializer::FromText(const std::string& text, const std::stri
 		}
 
 		scene->SetFilePath(filePath);
-		for (auto& entity : json.at("entities")) {
-			try {
-				LoadEntity(entity, *scene);
-			} catch (const std::exception& e) {
-				throw std::runtime_error("entity '" + entity.value("name", std::string("without name")) + "': " + e.what());
+		const Json& entities   = json.at("entities");
+		const auto forEachJson = [&](const auto& load) {
+			for (u32 i = 0; i < entities.size(); ++i) {
+				try {
+					load(entities[i], i);
+				} catch (const std::exception& e) {
+					const std::string name = entities[i].value("name", std::string("without name"));
+					throw std::runtime_error("entity '" + name + "': " + e.what());
+				}
 			}
-		}
+		};
+		// a parent can be after its children in the list
+		forEachJson([&](const Json& entity, u32) { LoadEntity(entity, *scene); });
+		forEachJson([&](const Json& entity, u32 i) { LoadParent(entity, *scene, *scene->GetEntity(i)); });
+		forEachJson([&](const Json& entity, u32 i) {
+			LoadComponents(entity.at("components"), *scene->GetEntity(i), LATE_COMPONENT_LOADERS);
+		});
 		return scene;
 	} catch (const std::exception& e) {
 		ENGINE_ERROR("Failed to load the scene {0}: {1}", filePath, e.what());

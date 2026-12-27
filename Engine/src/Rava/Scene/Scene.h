@@ -30,7 +30,7 @@ class Scene {
 	}
 
 	void DestroyEntity(u32 index);
-	void DestroyEntity(Entity& entity);
+	void DestroyEntity(Entity& entity);  // and its children
 
 	// For Init, which runs after the entities of the scene file are created.
 	// nullptr, with an error in the log, when there is no entity of that name and class.
@@ -65,6 +65,7 @@ class Scene {
 	void CreatePhysXScene();
 	void InitNewEntities();
 	void UpdateEntities();
+	void MarkDestroyed(Entity& entity);
 	void RemoveDestroyedEntities();
 	Shared<Entity> FindEntityByName(std::string_view name);
 

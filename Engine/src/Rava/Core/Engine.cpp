@@ -1,5 +1,7 @@
 #include "ravapch.h"
 
+#include <glm/gtx/euler_angles.hpp>
+
 #include "Rava/Core/Engine.h"
 #include "Rava/Core/Input.h"
 #include "Rava/Resources/Texture.h"
@@ -238,10 +240,21 @@ void Engine::UpdateSceneAndEntities() {
 }
 
 void Engine::UpdateSceneCamera() {
-	bool hasMainCamera = false;
+	bool hasMainCamera   = false;
+	const auto& registry = m_currentScene->GetRegistry();
 
 	for (auto [entity, cam, transform] : m_currentScene->GetRegistry().view<Component::Camera, Component::Transform>().each()) {
-		cam.view.MoveCamera(transform.position + cam.offset.position, transform.rotation + cam.offset.rotation);
+		glm::vec3 position = transform.position + cam.offset.position;
+		glm::vec3 rotation = transform.rotation + cam.offset.rotation;
+		if (registry.all_of<Component::Parent>(entity)) {
+			const auto world = Component::Transform::FromMatrix(
+				Component::GetWorldMatrix(registry, entity) * cam.offset.GetTransform()
+			);
+			position = world.position;
+			// the camera turns around the axes in this order
+			glm::extractEulerAngleYXZ(glm::mat4_cast(world.GetQuaternion()), rotation.y, rotation.x, rotation.z);
+		}
+		cam.view.MoveCamera(position, rotation);
 		if (!cam.fixedAspect) {
 			cam.view.SetAspectRatio(m_renderer.GetAspectRatio());
 		}
@@ -260,10 +273,12 @@ void Engine::UpdateSceneCamera() {
 }
 
 void Engine::UpdateRigidBodyTransform() {
-	for (auto [entity, rigidBody, transform] :
-		 m_currentScene->GetRegistry().view<Component::RigidBody, Component::Transform>().each()) {
+	const auto& registry = m_currentScene->GetRegistry();
+	for (auto [entity, rigidBody] : m_currentScene->GetRegistry().view<Component::RigidBody>().each()) {
+		rigidBody.SetMovedByParent(registry.all_of<Component::Parent>(entity));
+
 		// Only move the actor when the Transform was changed by something other than physics.
-		physx::PxTransform pose(rigidBody.GetPose(transform));
+		physx::PxTransform pose(rigidBody.GetPose(registry, entity));
 		if (pose == rigidBody.syncedPose) {
 			continue;
 		}

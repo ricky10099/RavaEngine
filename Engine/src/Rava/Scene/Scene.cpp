@@ -10,9 +10,18 @@ void Scene::DestroyEntity(u32 index) {
 }
 
 void Scene::DestroyEntity(Entity& entity) {
-	entity.m_isDestroyed = true;
+	MarkDestroyed(entity);
 	if (!m_isUpdating) {
 		RemoveDestroyedEntities();
+	}
+}
+
+void Scene::MarkDestroyed(Entity& entity) {
+	entity.m_isDestroyed = true;
+	for (const auto& child : m_entities) {
+		if (!child->m_isDestroyed && child->GetParent() == &entity) {
+			MarkDestroyed(*child);
+		}
 	}
 }
 
