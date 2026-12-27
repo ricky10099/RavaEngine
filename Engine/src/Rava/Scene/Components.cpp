@@ -1,7 +1,6 @@
 #include "ravapch.h"
 
 #include "Rava/Scene/Components.h"
-#include "Rava/Resources/Skeleton.h"
 
 namespace Rava::Component {
 namespace {
@@ -58,9 +57,9 @@ const Bone* Model::FindBone(const std::string& name) const {
 	if (!HasSkeleton()) {
 		return nullptr;
 	}
-	const auto skeleton = model->GetSkeleton();
-	const auto found    = skeleton->boneMap.find(name);
-	return found == skeleton->boneMap.end() ? nullptr : &skeleton->bones[found->second];
+	const Skeleton& skeleton = pose->skeleton;
+	const auto found         = skeleton.boneMap.find(name);
+	return found == skeleton.boneMap.end() ? nullptr : &skeleton.bones[found->second];
 }
 
 RigidBody::RigidBody(

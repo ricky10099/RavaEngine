@@ -304,7 +304,7 @@ void WireframeRenderSystem::AddBones(entt::registry& registry) {
 		batch.firstPoint  = static_cast<u32>(m_points.size());
 		batch.isBone      = true;
 
-		const auto& bones = mesh.model->GetSkeleton()->bones;
+		const auto& bones = mesh.pose->skeleton.bones;
 		for (const auto& bone : bones) {
 			if (!bone.isBone) {
 				continue;

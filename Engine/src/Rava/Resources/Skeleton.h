@@ -37,7 +37,6 @@ struct Bone {
 	std::string name;
 	i32 parentIndex;
 	bool isBone = false;  // the skeleton has the other nodes of the file too, such as the meshes
-	std::vector<Bone> children;
 	glm::mat4 offsetMatrix;
 	glm::mat4 localTransform{1.0f};
 	glm::mat4 globalTransform{1.0f};

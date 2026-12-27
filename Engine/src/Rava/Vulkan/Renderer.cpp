@@ -9,7 +9,6 @@
 std::shared_ptr<Rava::Texture> g_TextureAtlas;
 std::shared_ptr<Rava::Texture> g_TextureFontAtlas;
 std::shared_ptr<Rava::Texture> g_DefaultTexture;
-std::shared_ptr<Vulkan::Buffer> g_DummyBuffer;
 
 namespace Vulkan {
 std::unique_ptr<DescriptorPool> Renderer::s_descriptorPool;
@@ -33,7 +32,6 @@ Renderer::~Renderer() {
 	g_TextureAtlas.reset();
 	g_TextureFontAtlas.reset();
 	g_DefaultTexture.reset();
-	g_DummyBuffer.reset();
 	s_descriptorPool.reset();
 }
 
@@ -63,12 +61,6 @@ void Renderer::Init() {
 						   .AddPoolSize(VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MAX_FRAMES_SYNC * 7500)
 						   .AddPoolSize(VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT, MAX_FRAMES_SYNC * 2450)
 						   .Build();
-
-	u32 dummy     = 0xffffffff;
-	g_DummyBuffer = std::make_shared<Vulkan::Buffer>(sizeof(u32));
-	g_DummyBuffer->Map();
-	g_DummyBuffer->WriteToBuffer(&dummy);
-	g_DummyBuffer->Flush();
 
 	g_DefaultTexture = std::make_shared<Rava::Texture>(true);
 	g_DefaultTexture->Init("Assets/System/Images/Rava.png", Rava::Texture::USE_SRGB);
@@ -142,7 +134,7 @@ void Renderer::Init() {
 			.Build(m_globalDescriptorSets[i]);
 	}
 
-	m_modelRenderSystem = std::make_unique<ModelRenderSystem>(m_renderPass->Get3DRenderPass(), descriptorSetLayoutsAnimation);
+	m_modelRenderSystem = std::make_unique<ModelRenderSystem>(m_renderPass->Get3DRenderPass(), descriptorSetLayoutsPBR);
 	m_modelAnimationSystem =
 		std::make_unique<ModelAnimationSystem>(m_renderPass->Get3DRenderPass(), descriptorSetLayoutsAnimation);
 	m_lightRenderSystem =
@@ -293,9 +285,8 @@ void Renderer::UpdateAnimations(entt::registry& registry) {
 		auto& animation = view.get<Rava::Component::Animation>(entity);
 		// the model or the animation can fail to load, and a model does not need to have a skeleton
 		if (mesh.enable && mesh.HasSkeleton() && animation.animationList) {
-			auto skeleton = mesh.model->GetSkeleton();
-			animation.animationList->Update(*skeleton, m_frameCounter);
-			mesh.model->UpdateAnimation(m_frameCounter);
+			animation.animationList->Update(mesh.pose->skeleton, m_frameCounter);
+			mesh.pose->skeleton.Update();
 		}
 	}
 }

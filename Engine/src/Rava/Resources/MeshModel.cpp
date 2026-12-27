@@ -1,6 +1,7 @@
 #include "ravapch.h"
 
 #include "Rava/Resources/MeshModel.h"
+#include "Rava/Resources/FileCache.h"
 #include "Rava/Resources/ModelLoader.h"
 #include "Rava/Resources/Skeleton.h"
 #include "Rava/Vulkan/MaterialDescriptor.h"
@@ -29,35 +30,30 @@ std::vector<VkVertexInputAttributeDescription> Vertex::GetAttributeDescriptions(
 	return attributeDescriptions;
 }
 
-Unique<MeshModel> MeshModel::CreateMeshModelFromFile(std::string_view filePath) {
-	ModelLoader loader{filePath.data()};
-	if (!loader.LoadModel()) {
-		ENGINE_ERROR("Failed to load Model file {0}", filePath.data());
-		return nullptr;
-	}
-	return std::make_unique<MeshModel>(loader);
+Shared<MeshModel> MeshModel::Load(const std::string& filePath) {
+	static FileCache<MeshModel> s_loadedModels;
+
+	return s_loadedModels.Get(filePath, [&]() -> Shared<MeshModel> {
+		ModelLoader loader{filePath};
+		if (!loader.LoadModel()) {
+			ENGINE_ERROR("Failed to load Model file {0}", filePath);
+			return nullptr;
+		}
+		return std::make_shared<MeshModel>(loader);
+	});
 }
 
 MeshModel::MeshModel(const ModelLoader& loader) {
 	CopyMeshes(loader.meshes);
 	CreateVertexBuffers(loader.vertices);
 	CreateIndexBuffers(loader.indices);
-	m_skeleton    = loader.skeleton;
-	m_skeletonUbo = loader.skeletonUbo;
-	m_vertices    = loader.vertices;
-	m_indices     = loader.indices;
+	m_skeleton = loader.skeleton;
+	m_vertices = loader.vertices;
+	m_indices  = loader.indices;
 }
 
 MeshModel::~MeshModel() {
 	vkDeviceWaitIdle(VKContext->GetLogicalDevice());
-
-	std::vector<VkDescriptorSet> skeletonDescriptorSets;
-	for (auto& mesh : m_meshes) {
-		if (mesh.skeletonDescriptorSet != VK_NULL_HANDLE) {
-			skeletonDescriptorSets.push_back(mesh.skeletonDescriptorSet);
-		}
-	}
-	Vulkan::Renderer::s_descriptorPool->FreeDescriptors(skeletonDescriptorSets);
 }
 
 void MeshModel::CopyMeshes(const std::vector<Mesh>& meshes) {
@@ -123,14 +119,6 @@ void MeshModel::CreateIndexBuffers(const std::vector<u32>& indices) {
 	Vulkan::CopyBuffer(stagingBuffer.GetBuffer(), m_indexBuffer->GetBuffer(), bufferSize);
 }
 
-void MeshModel::UpdateAnimation(u32 frameCounter) {
-	m_skeleton->Update();
-
-	// update ubo
-	m_skeletonUbo.get()->WriteToBuffer(m_skeleton->skeletonUbo.jointsMatrices.data());
-	m_skeletonUbo.get()->Flush();
-}
-
 void MeshModel::Bind(VkCommandBuffer commandBuffer) {
 	VkBuffer buffers[]     = {m_vertexBuffer->GetBuffer()};
 	VkDeviceSize offsets[] = {0};
@@ -141,9 +129,11 @@ void MeshModel::Bind(VkCommandBuffer commandBuffer) {
 	}
 }
 
-void MeshModel::Draw(const FrameInfo& frameInfo, const VkPipelineLayout& pipelineLayout) {
+void MeshModel::Draw(
+	const FrameInfo& frameInfo, const VkPipelineLayout& pipelineLayout, VkDescriptorSet poseDescriptorSet
+) {
 	for (auto& mesh : m_meshes) {
-		BindDescriptors(frameInfo, pipelineLayout, mesh);
+		BindDescriptors(frameInfo, pipelineLayout, mesh, poseDescriptorSet);
 		DrawMesh(frameInfo.commandBuffer, mesh);
 	}
 }
@@ -156,14 +146,18 @@ void MeshModel::DrawMesh(const VkCommandBuffer& commandBuffer, const Mesh& mesh)
 	}
 }
 
-void MeshModel::BindDescriptors(const FrameInfo& frameInfo, const VkPipelineLayout& pipelineLayout, Mesh& mesh) {
+void MeshModel::BindDescriptors(
+	const FrameInfo& frameInfo, const VkPipelineLayout& pipelineLayout, Mesh& mesh, VkDescriptorSet poseDescriptorSet
+) {
 	mesh.material.materialBuffer->WriteToBuffer(&mesh.material.pbrMaterial);
 	mesh.material.materialBuffer->Flush();
 
 	const VkDescriptorSet& materialDescriptorSet = mesh.material.materialDescriptor->GetDescriptorSet();
-	const VkDescriptorSet& skeletonDescriptorSet = mesh.skeletonDescriptorSet;
 
-	std::vector<VkDescriptorSet> descriptorSets = {frameInfo.globalDescriptorSet, materialDescriptorSet, skeletonDescriptorSet};
+	std::vector<VkDescriptorSet> descriptorSets = {frameInfo.globalDescriptorSet, materialDescriptorSet};
+	if (poseDescriptorSet != VK_NULL_HANDLE) {
+		descriptorSets.push_back(poseDescriptorSet);
+	}
 	vkCmdBindDescriptorSets(
 		frameInfo.commandBuffer,                  // VkCommandBuffer        commandBuffer,
 		VK_PIPELINE_BIND_POINT_GRAPHICS,          // VkPipelineBindPoint    pipelineBindPoint,
@@ -176,11 +170,11 @@ void MeshModel::BindDescriptors(const FrameInfo& frameInfo, const VkPipelineLayo
 	);
 }
 
-std::optional<float> MeshModel::Raycast(const glm::vec3& start, const glm::vec3& end, bool isAnimated) const {
+std::optional<float> MeshModel::Raycast(const glm::vec3& start, const glm::vec3& end, const Skeleton* skeleton) const {
 	std::vector<glm::vec3> positions(m_vertices.size());
 	Bounds bounds{glm::vec3{std::numeric_limits<float>::max()}, glm::vec3{std::numeric_limits<float>::lowest()}};
 	for (size_t i = 0; i < m_vertices.size(); ++i) {
-		positions[i] = isAnimated && m_skeleton ? GetAnimatedPosition(m_vertices[i]) : m_vertices[i].position;
+		positions[i] = skeleton ? GetAnimatedPosition(m_vertices[i], *skeleton) : m_vertices[i].position;
 		bounds.lower = glm::min(bounds.lower, positions[i]);
 		bounds.upper = glm::max(bounds.upper, positions[i]);
 	}
@@ -233,7 +227,7 @@ std::optional<float> MeshModel::Raycast(const glm::vec3& start, const glm::vec3&
 }
 
 // the same as in ModelAnimation.vert.glsl
-glm::vec3 MeshModel::GetAnimatedPosition(const Vertex& vertex) const {
+glm::vec3 MeshModel::GetAnimatedPosition(const Vertex& vertex, const Skeleton& skeleton) {
 	glm::vec4 position{0.0f};
 	for (int i = 0; i < MAX_JOINT_INFLUENCE; ++i) {
 		if (vertex.weights[i] == 0.0f) {
@@ -242,7 +236,7 @@ glm::vec3 MeshModel::GetAnimatedPosition(const Vertex& vertex) const {
 		if (vertex.jointIds[i] >= MAX_JOINTS) {
 			return vertex.position;
 		}
-		position += m_skeleton->skeletonUbo.jointsMatrices[vertex.jointIds[i]] * glm::vec4(vertex.position, 1.0f)
+		position += skeleton.skeletonUbo.jointsMatrices[vertex.jointIds[i]] * glm::vec4(vertex.position, 1.0f)
 				  * vertex.weights[i];
 	}
 	return glm::vec3(position);

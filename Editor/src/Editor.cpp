@@ -906,10 +906,10 @@ Shared<Entity> Editor::PickEntity(const glm::vec2& position, const glm::vec2& si
 			const auto& mesh = *entity->GetComponent<Component::Model>();
 			if (mesh.model) {
 				const glm::mat4 worldToModel = glm::inverse(world * mesh.offset.GetTransform());
-				const bool isAnimated        = entity->HasComponent<Component::Animation>();
+				const bool isAnimated        = entity->HasComponent<Component::Animation>() && mesh.HasSkeleton();
+				const Skeleton* skeleton     = isAnimated ? &mesh.pose->skeleton : nullptr;
 				checkHit(
-					entity,
-					mesh.model->Raycast(glm::vec3(worldToModel * start), glm::vec3(worldToModel * end), isAnimated)
+					entity, mesh.model->Raycast(glm::vec3(worldToModel * start), glm::vec3(worldToModel * end), skeleton)
 				);
 			}
 		}
@@ -1530,8 +1530,7 @@ void Editor::DrawBoneCombo(Entity& entity) {
 			entity.SetParent(parent);
 		}
 		if (hasSkeleton) {
-			const auto skeleton = model->model->GetSkeleton();
-			const auto& bones   = skeleton->bones;
+			const auto& bones = model->pose->skeleton.bones;
 			// every bone is below its parent
 			const std::function<void(i32, int)> drawChildren = [&](i32 parentIndex, int depth) {
 				for (i32 i = 0; i < std::ssize(bones); ++i) {

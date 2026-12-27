@@ -66,9 +66,6 @@ void ModelLoader::LoadSkeletons() {
 		i32 boneIndex                = static_cast<int>(skeleton->bones.size());
 		skeleton->boneMap[bone.name] = boneIndex;
 		skeleton->bones.push_back(bone);
-		if (bone.parentIndex != -1) {
-			skeleton->bones[bone.parentIndex].children.push_back(bone);
-		}
 		++boneCount;
 	}
 
@@ -79,12 +76,6 @@ void ModelLoader::LoadSkeletons() {
 	// the shader always declares MAX_JOINTS matrices
 	size_t jointCount = glm::max(boneCount, static_cast<u32>(MAX_JOINTS));
 	skeleton->skeletonUbo.jointsMatrices.resize(jointCount, glm::mat4(1.0f));
-
-	if (boneCount != 0) {
-		size_t bufferSize = jointCount * sizeof(glm::mat4);  // in bytes
-		skeletonUbo       = std::make_shared<Vulkan::Buffer>(bufferSize);
-		skeletonUbo->Map();
-	}
 }
 
 void ModelLoader::LoadAnimationClips() {

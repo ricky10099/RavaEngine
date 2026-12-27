@@ -32,8 +32,6 @@ struct Mesh {
 	u32 vertexCount;
 	u32 instanceCount;
 	Material material;
-	Shared<Vulkan::Buffer> skeletonBuffer;
-	VkDescriptorSet skeletonDescriptorSet = VK_NULL_HANDLE;
 };
 
 
@@ -46,6 +44,7 @@ struct Mesh {
 //	glm::mat4 boneOffset;
 // };
 
+// The data of a model file. It does not change, so all entities with the same file share it.
 class MeshModel {
    public:
 	struct Bounds {
@@ -59,26 +58,26 @@ class MeshModel {
 
 	NO_COPY(MeshModel)
 
-	static Unique<MeshModel> CreateMeshModelFromFile(std::string_view filepath);
-
-	void UpdateAnimation(u32 frameCounter);
+	static Shared<MeshModel> Load(const std::string& filePath);  // nullptr when the file could not be loaded
 
 	void Bind(VkCommandBuffer commandBuffer);
-	void Draw(const FrameInfo& frameInfo, const VkPipelineLayout& pipelineLayout);
+	// poseDescriptorSet: from the ModelPose of the entity, when the bones move the vertices.
+	void Draw(
+		const FrameInfo& frameInfo, const VkPipelineLayout& pipelineLayout, VkDescriptorSet poseDescriptorSet = VK_NULL_HANDLE
+	);
 	void DrawMesh(const VkCommandBuffer& commandBuffer, const Mesh& mesh) const;
 
 	// The first triangle on the way from start to end, as a fraction of that way. Nothing when all are missed.
-	// Both are in the space of the model. isAnimated: with the vertices moved by the bones, as they are drawn.
-	std::optional<float> Raycast(const glm::vec3& start, const glm::vec3& end, bool isAnimated) const;
+	// Both are in the space of the model. With a skeleton its bones move the vertices, as they are drawn.
+	std::optional<float> Raycast(const glm::vec3& start, const glm::vec3& end, const Skeleton* skeleton = nullptr) const;
 
 	Bounds GetBounds() const;
 	float GetWidth() const;
 	const std::vector<Vertex> GetVertices() { return m_vertices; }
 	const std::vector<u32> GetIndices() { return m_indices; }
 	bool HasSkeleton() const { return m_skeleton ? true : false; }
-	Shared<Skeleton> GetSkeleton() { return m_skeleton; }
-	// std::shared_ptr<Skeleton> GetSkeleton() const { return m_skeleton; }
-	// std::shared_ptr<RVKBuffer> GetSkeletonBuffer() { return m_skeletonBuffer; }
+	// As it is in the file. The bones of an entity are in its ModelPose.
+	const Shared<const Skeleton>& GetSkeleton() const { return m_skeleton; }
 
    private:
 	std::vector<Mesh> m_meshes{};
@@ -95,18 +94,19 @@ class MeshModel {
 	u32 m_indexCount;
 
    private:
-	glm::vec3 GetAnimatedPosition(const Vertex& vertex) const;
+	static glm::vec3 GetAnimatedPosition(const Vertex& vertex, const Skeleton& skeleton);
 
 	void CopyMeshes(const std::vector<Mesh>& meshes);
 
 	void CreateVertexBuffers(const std::vector<Vertex>& vertices);
 	void CreateIndexBuffers(const std::vector<u32>& indices);
 
-	void BindDescriptors(const FrameInfo& frameInfo, const VkPipelineLayout& pipelineLayout, Mesh& mesh);
+	void BindDescriptors(
+		const FrameInfo& frameInfo, const VkPipelineLayout& pipelineLayout, Mesh& mesh, VkDescriptorSet poseDescriptorSet
+	);
 	// void PushConstantsPbr(const FrameInfo& frameInfo, const VkPipelineLayout& pipelineLayout, const Mesh& mesh);
 
    private:
-	Shared<Skeleton> m_skeleton;
-	Shared<Vulkan::Buffer> m_skeletonUbo;
+	Shared<const Skeleton> m_skeleton;
 };
 }  // namespace Rava

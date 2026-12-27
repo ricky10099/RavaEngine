@@ -58,7 +58,6 @@ class ModelLoader {
 
    public:
 	Shared<Skeleton> skeleton;
-	Shared<Vulkan::Buffer> skeletonUbo;
 	Unique<AnimationList> animations;
 
    public:

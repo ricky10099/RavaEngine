@@ -3,6 +3,7 @@
 #include "ravapch.h"
 #include "Rava/Core/Engine.h"
 #include "Rava/Resources/MeshModel.h"
+#include "Rava/Resources/ModelPose.h"
 #include "Rava/Resources/AnimationList.h"
 #include "Rava/Scene/Camera.h"
 #include "Rava/Physics/PhysicsSystem.h"
@@ -72,17 +73,18 @@ Transform GetWorldTransform(const entt::registry& registry, entt::entity entity)
 glm::mat4 GetParentMatrix(const entt::registry& registry, entt::entity entity);  // what the Transform is relative to
 
 struct Model {
-	Shared<MeshModel> model;  // nullptr when the file could not be loaded
+	Shared<MeshModel> model;  // the same for every entity with this file. nullptr when it could not be loaded
+	Unique<ModelPose> pose;   // the bones of this entity, nullptr when the model has none
 	std::string filePath;
 	Transform offset{glm::vec3(0.0f)};
 	bool enable = true;
 
-	Model()             = delete;
-	Model(const Model&) = default;
+	Model() = delete;
 	Model(std::string_view path)
-		: model(MeshModel::CreateMeshModelFromFile(path))
+		: model(MeshModel::Load(std::string(path)))
+		, pose(model && model->HasSkeleton() ? std::make_unique<ModelPose>(*model->GetSkeleton()) : nullptr)
 		, filePath(path) {}
-	bool HasSkeleton() const { return model && model->HasSkeleton(); }
+	bool HasSkeleton() const { return pose != nullptr; }
 	const Bone* FindBone(const std::string& name) const;  // nullptr when there is none
 	void SetOffsetPosition(const glm::vec3& pos) { offset.position = pos; }
 	void SetOffsetRotation(const glm::vec3& rot) { offset.rotation = rot; }

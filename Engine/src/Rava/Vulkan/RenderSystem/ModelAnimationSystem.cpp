@@ -74,7 +74,8 @@ void ModelAnimationSystem::Render(FrameInfo& frameInfo, entt::registry& registry
 		);
 
 		mesh.model.get()->Bind(frameInfo.commandBuffer);
-		mesh.model.get()->Draw(frameInfo, m_pipelineLayout);
+		mesh.pose->Upload(frameInfo.frameIndex);
+		mesh.model.get()->Draw(frameInfo, m_pipelineLayout, mesh.pose->GetDescriptorSet(frameInfo.frameIndex));
 	}
 }
 }  // namespace Vulkan
