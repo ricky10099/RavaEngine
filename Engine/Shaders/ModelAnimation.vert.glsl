@@ -46,7 +46,8 @@ layout(set = 2, binding = 0) uniform SkeletonUbo {
 
 layout(push_constant) uniform Push {
     mat4 modelMatrix;
-    mat4 normalMatrix;
+    mat3 normalMatrix;
+    vec4 color;
 } push;
 
 

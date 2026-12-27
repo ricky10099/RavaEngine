@@ -1475,6 +1475,8 @@ void Editor::DrawComponents(Shared<Entity> entity) {
 		DrawVec3Control("Offset Position", component->offset.position, 0.0f, 110.0f);
 		DrawRotationControl("Offset Rotation", component->offset.rotation, 110.0f);
 		DrawVec3Control("Offset Scale", component->offset.scale, 1.0f);
+		ImGui::ColorEdit4("Color", glm::value_ptr(component->color));
+		ImGui::SetItemTooltip("Only for this entity, multiplied with the colors of the model. White does not change them");
 		ImGui::BeginDisabled(true);
 		bool hasSkeleton = component->HasSkeleton();
 		ImGui::Checkbox("Has skeleton", &hasSkeleton);

@@ -66,7 +66,8 @@ layout (set = 1, binding = 0) uniform MaterialUbo {
 
 layout(push_constant) uniform Push {
     mat4 modelMatrix;
-    mat4 normalMatrix;
+    mat3 normalMatrix;
+    vec4 color;
 } push;
 
 const float PI = 3.14159265359;
@@ -146,6 +147,11 @@ void main() {
         diffuseColor = fragColor;
     }
     if(diffuseColor.a < 0.5) {
+        discard;
+    }
+    // after the holes of the texture, so that a low alpha makes the whole model transparent
+    diffuseColor *= push.color;
+    if(diffuseColor.a <= 0.0) {
         discard;
     }
 

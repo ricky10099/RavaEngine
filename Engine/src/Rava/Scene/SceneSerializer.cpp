@@ -57,6 +57,7 @@ Json ToJson(const Component::Model& model) {
 	json["file"]   = model.filePath;
 	json["enable"] = model.enable;
 	json["offset"] = ToJson(model.offset);
+	json["color"]  = ToJson(model.color);
 	return json;
 }
 
@@ -253,6 +254,7 @@ void LoadModel(const Json& json, Entity& entity) {
 	auto* model = entity.AddComponent<Component::Model>(json.at("file").get<std::string>());
 	Read(json, "enable", model->enable);
 	Read(json, "offset", model->offset);
+	Read(json, "color", model->color);
 }
 
 void LoadAnimation(const Json& json, Entity& entity) {

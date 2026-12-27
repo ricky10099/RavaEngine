@@ -8,8 +8,10 @@
 namespace Vulkan {
 struct EntityPushConstantData {
 	glm::mat4 modelMatrix{1.f};
-	glm::mat4 normalMatrix{1.f};
+	glm::mat3x4 normalMatrix{1.f};  // a mat3 in the shader, where each column takes the space of a vec4
+	glm::vec4 color{1.f};
 };
+static_assert(sizeof(EntityPushConstantData) <= 128, "Not every GPU has more space for push constants");
 
 ModelRenderSystem::ModelRenderSystem(VkRenderPass renderPass, std::vector<VkDescriptorSetLayout> globalSetLayout) {
 	CreatePipelineLayout(globalSetLayout);
@@ -65,7 +67,8 @@ void ModelRenderSystem::Render(FrameInfo& frameInfo, entt::registry& registry) {
 		}
 		EntityPushConstantData push{};
 		push.modelMatrix  = Rava::Component::GetWorldMatrix(registry, entity) * mesh.offset.GetTransform();
-		push.normalMatrix = glm::transpose(glm::inverse(glm::mat3(push.modelMatrix)));
+		push.normalMatrix = glm::mat3x4(glm::transpose(glm::inverse(glm::mat3(push.modelMatrix))));
+		push.color        = mesh.color;
 
 		vkCmdPushConstants(
 			frameInfo.commandBuffer,

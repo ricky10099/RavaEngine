@@ -77,6 +77,7 @@ struct Model {
 	Unique<ModelPose> pose;   // the bones of this entity, nullptr when the model has none
 	std::string filePath;
 	Transform offset{glm::vec3(0.0f)};
+	glm::vec4 color{1.0f};  // of this entity, multiplied with the material. An alpha below 1 is transparent
 	bool enable = true;
 
 	Model() = delete;

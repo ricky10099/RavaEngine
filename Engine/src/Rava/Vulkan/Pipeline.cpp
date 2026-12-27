@@ -133,7 +133,7 @@ void Pipeline::DefaultPipelineConfig(PipelineConfig& config) {
 	config.colorBlendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
 	config.colorBlendAttachment.colorBlendOp        = VK_BLEND_OP_ADD;
 	config.colorBlendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-	config.colorBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+	config.colorBlendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;  // the picture stays opaque
 	config.colorBlendAttachment.alphaBlendOp        = VK_BLEND_OP_ADD;
 
 	config.colorBlendInfo.sType             = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
