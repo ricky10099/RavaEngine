@@ -5,31 +5,22 @@
 namespace Rava {
 class AnimationClip;
 struct Skeleton;
+// Plays the animations of a file for one entity. Entities with the same file share the clips.
 class AnimationList {
    public:
-	// used for range-based loops to traverse the array elements in m_AnimationsVector
-	struct Iterator {
-		// Iterator points to an array element of m_animationsVector
-		Iterator(Shared<AnimationClip>* pointer) { m_pointer = pointer; }
-		Iterator& operator++();                                                          // pre increment operator (next element)
-		bool operator!=(const Iterator& other) { return m_pointer != other.m_pointer; }  // unequal operator
-		AnimationClip& operator*() { return *(*m_pointer); }                             // dereference operator
+	using Clips = std::vector<AnimationClip>;
 
-	   private:
-		Shared<AnimationClip>* m_pointer;
-	};
+	AnimationList(const Shared<const Clips>& clips)
+		: m_clips(clips)
+		, m_isRepeating(clips->size(), false) {}
 
-   public:
-	Iterator begin() { return Iterator(&(*m_animationsVector.begin())); }
-	Iterator end() { return Iterator(&(*m_animationsVector.end())); }
-	AnimationClip& operator[](std::string_view animation);
-	AnimationClip& operator[](u32 index);
-	size_t Size() const { return m_animations.size(); }
-	void Push(const Shared<AnimationClip>& animation);
+	Clips::const_iterator begin() const { return m_clips->begin(); }
+	Clips::const_iterator end() const { return m_clips->end(); }
+	const AnimationClip& operator[](u32 index) const { return (*m_clips)[index]; }
+	size_t Size() const { return m_clips->size(); }
 
    public:
-	static Unique<AnimationList> LoadAnimationsFromFile(std::string_view filePath);
-	bool AddAnimationFromFile(std::string_view filePath);
+	static Unique<AnimationList> LoadAnimationsFromFile(const std::string& filePath);  // nullptr when it failed
 
 	void Start(std::string_view animation);  // by name
 	void Start(size_t index);                // by index
@@ -43,18 +34,17 @@ class AnimationList {
 
 	bool IsRunning() const;
 	bool WillExpire() const;
-	float GetDuration(std::string_view animation) { return m_animations[animation]->GetDuration(); }
-	float GetCurrentFrameTime();
-	std::string_view GetName();
-	std::string GetName(u32 index) { return m_animationNames[index]; }
-	int GetIndex(std::string_view animation);
+	float GetDuration(std::string_view animation) const;  // 0 when there is no animation with this name
+	float GetCurrentFrameTime() const { return m_currentTime; }
+	std::string_view GetName() const { return m_currentIndex < 0 ? "" : m_clips->at(m_currentIndex).GetName(); }
+	std::string GetName(u32 index) const { return std::string(m_clips->at(index).GetName()); }
+	int GetIndex(std::string_view animation) const;  // -1 when there is no animation with this name
 
    private:
-	std::map<std::string_view, std::shared_ptr<AnimationClip>> m_animations;
-	std::vector<std::shared_ptr<AnimationClip>> m_animationsVector;
-	std::vector<std::string> m_animationNames;
-	AnimationClip* m_currentAnimation = nullptr;
-	u32 m_frameCounter                = 1;
-	std::map<std::string_view, int> m_nameToIndex;
+	Shared<const Clips> m_clips;
+	std::vector<bool> m_isRepeating;  // for each clip
+	int m_currentIndex  = -1;         // -1 before the first start
+	float m_currentTime = 0.0f;       // since the start of the current one
+	u32 m_frameCounter  = 1;
 };
 }  // namespace Rava

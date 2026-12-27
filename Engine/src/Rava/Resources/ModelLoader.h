@@ -58,7 +58,7 @@ class ModelLoader {
 
    public:
 	Shared<Skeleton> skeleton;
-	Unique<AnimationList> animations;
+	std::vector<AnimationClip> animations;
 
    public:
 	bool LoadAnimations();

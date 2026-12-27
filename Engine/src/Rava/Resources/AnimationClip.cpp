@@ -6,18 +6,8 @@ namespace Rava {
 AnimationClip::AnimationClip(std::string_view name)
 	: m_name(name) {}
 
-void AnimationClip::Update(Skeleton& skeleton) {
-	if (!IsRunning()) {
-		return;
-	}
-
-	m_currentKeyFrameTime += Timestep::DeltaTime();
-
-	if (m_repeat && (m_currentKeyFrameTime > m_lastKeyFrameTime)) {
-		m_currentKeyFrameTime = m_firstKeyFrameTime;
-	}
-
-	float frame_time = (m_currentKeyFrameTime - m_firstKeyFrameTime) * m_framerate;
+void AnimationClip::Apply(Skeleton& skeleton, float time) const {
+	float frame_time = time * m_framerate;
 	u32 f0           = glm::min((u32)frame_time + 0, m_totalFrameCount - 1);
 	u32 f1           = glm::min((u32)frame_time + 1, m_totalFrameCount - 1);
 	float t          = glm::min(frame_time - (float)f0, 1.0f);

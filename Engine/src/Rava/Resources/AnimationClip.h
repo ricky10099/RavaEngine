@@ -8,6 +8,7 @@ namespace Rava {
 struct Skeleton;
 struct Bone;
 class Timestep;
+// The movement of a file. It does not change, the AnimationList of each entity knows which time it plays.
 class AnimationClip {
    public:
 	enum class Path {
@@ -81,35 +82,25 @@ class AnimationClip {
    public:
 	AnimationClip(std::string_view name);
 
-	void Start() { m_currentKeyFrameTime = m_firstKeyFrameTime; }
-	void Stop() { m_currentKeyFrameTime = m_lastKeyFrameTime + 1.0f; }
+	// Moves the bones to where they are at that time after the start.
+	void Apply(Skeleton& skeleton, float time) const;
 
-	void Update(Skeleton& skeleton);
-
-	void SetRepeat(bool repeat) { m_repeat = repeat; }
 	void SetFirstKeyFrameTime(float firstKeyFrameTime) { m_firstKeyFrameTime = firstKeyFrameTime; }
 	void SetLastKeyFrameTime(float lastKeyFrameTime) { m_lastKeyFrameTime = lastKeyFrameTime; }
 	void SetFramerate(float framerate) { m_framerate = framerate; }
 	void SetTotalFrameCount(u32 totalFrameCount) { m_totalFrameCount = totalFrameCount; }
 
-	bool IsRunning() const { return (m_repeat || (m_currentKeyFrameTime <= m_lastKeyFrameTime)); }
-	bool WillExpire() const { return (!m_repeat && ((m_currentKeyFrameTime + Timestep::DeltaTime()) > m_lastKeyFrameTime)); }
 	std::string_view GetName() const { return m_name; }
 	float GetDuration() const { return m_lastKeyFrameTime - m_firstKeyFrameTime; }
 	float GetFramerates() const { return m_framerate; }
-	float GetCurrentFrameTime() const { return m_currentKeyFrameTime - m_firstKeyFrameTime; }
 	u32 GetTotalFrameTime() const { return m_totalFrameCount; }
 
    private:
 	std::string m_name;
 
-	bool m_repeat = false;
-
-	// relative animation time
-	float m_firstKeyFrameTime   = 0.0f;
-	float m_lastKeyFrameTime    = 0.0f;
-	float m_framerate           = 0.0f;
-	float m_currentKeyFrameTime = 0.0f;
-	u32 m_totalFrameCount       = 0;
+	float m_firstKeyFrameTime = 0.0f;
+	float m_lastKeyFrameTime  = 0.0f;
+	float m_framerate         = 0.0f;
+	u32 m_totalFrameCount     = 0;
 };
 }  // namespace Rava

@@ -34,7 +34,6 @@ bool ModelLoader::LoadAnimations() {
 		return false;
 	}
 
-	LoadSkeletons();
 	LoadAnimationClips();
 
 	ufbx_free_scene(m_modelScene);
@@ -79,7 +78,6 @@ void ModelLoader::LoadSkeletons() {
 }
 
 void ModelLoader::LoadAnimationClips() {
-	animations                = std::make_unique<AnimationList>();
 	size_t numberOfAnimations = m_modelScene->anim_stacks.count;
 	for (size_t animationIndex = 0; animationIndex < numberOfAnimations; ++animationIndex) {
 		ufbx_anim_stack& fbxAnimation = *m_modelScene->anim_stacks.data[animationIndex];
@@ -95,16 +93,16 @@ void ModelLoader::LoadAnimationClips() {
 
 		std::string_view animationName(fbxAnimation.name.data);
 
-		Shared<AnimationClip> animation = std::make_shared<AnimationClip>(animationName);
-		animation->SetFirstKeyFrameTime((float)fbxAnimation.time_begin);
-		animation->SetLastKeyFrameTime((float)fbxAnimation.time_end);
-		animation->SetFramerate(framerate);
-		animation->SetTotalFrameCount(num_frames);
+		AnimationClip animation(animationName);
+		animation.SetFirstKeyFrameTime((float)fbxAnimation.time_begin);
+		animation.SetLastKeyFrameTime((float)fbxAnimation.time_end);
+		animation.SetFramerate(framerate);
+		animation.SetTotalFrameCount(num_frames);
 
-		animation->animNodesList.resize(m_modelScene->nodes.count);
+		animation.animNodesList.resize(m_modelScene->nodes.count);
 		for (size_t boneIndex = 0; boneIndex < m_modelScene->nodes.count; ++boneIndex) {
 			ufbx_node* node                   = m_modelScene->nodes.data[boneIndex];
-			AnimationClip::AnimNode& animNode = animation->animNodesList[boneIndex];
+			AnimationClip::AnimNode& animNode = animation.animNodesList[boneIndex];
 
 			animNode.rot.resize(num_frames);
 			animNode.pos.resize(num_frames);
@@ -128,7 +126,7 @@ void ModelLoader::LoadAnimationClips() {
 			}
 		}
 
-		animations->Push(animation);
+		animations.push_back(std::move(animation));
 	}
 }
 }  // namespace Rava

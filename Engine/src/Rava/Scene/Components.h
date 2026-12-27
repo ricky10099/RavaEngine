@@ -97,7 +97,7 @@ struct Animation {
 	u32 selectedIndex = 0;  // clip selected in the editor
 
 	Animation(std::string_view path)
-		: animationList(AnimationList::LoadAnimationsFromFile(path))
+		: animationList(AnimationList::LoadAnimationsFromFile(std::string(path)))
 		, filePath(path) {}
 };
 
