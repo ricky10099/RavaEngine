@@ -62,6 +62,7 @@ void Engine::Run() {
 		}
 		m_renderer.UpdateAnimations(m_currentScene->GetRegistry());
 		UpdateRigidBodyTransform();  // after the bones, because a collider can follow one
+		m_audioSystem.Update(m_currentScene->GetRegistry(), m_mainCamera, m_isPlaying);
 		m_renderer.RenderpassEntities(m_currentScene->GetRegistry(), m_mainCamera);
 		m_renderer.RenderEntities(m_currentScene.get());
 		m_renderer.RenderEnv(m_currentScene->GetRegistry());
@@ -123,6 +124,11 @@ void Engine::ChangeScene(Unique<Scene> scene) {
 	}
 	m_currentScene = std::move(scene);
 	m_accumulator  = 0.0f;
+	if (m_isPlaying) {
+		m_audioSystem.FreeFinishedSE();  // the BGM can go on in the next scene
+	} else {
+		m_audioSystem.Reset();
+	}
 	ENGINE_INFO("Initializing {0}", m_currentScene->GetName());
 	m_currentScene->CreatePhysXScene();
 	RunSceneCode([this] { m_currentScene->Init(); });

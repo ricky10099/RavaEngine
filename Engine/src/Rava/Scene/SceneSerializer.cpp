@@ -125,6 +125,18 @@ Json ToJson(const Component::RigidBody& rigidBody) {
 	return json;
 }
 
+Json ToJson(const Component::AudioSource& source) {
+	Json json;
+	json["file"]        = source.filePath;
+	json["volume"]      = source.volume;
+	json["loop"]        = source.loop;
+	json["playOnStart"] = source.playOnStart;
+	json["is3D"]        = source.is3D;
+	json["minDistance"] = source.minDistance;
+	json["maxDistance"] = source.maxDistance;
+	return json;
+}
+
 Json ToJson(const UIElement& element) {
 	auto* image  = dynamic_cast<const UIImage*>(&element);
 	auto* text   = dynamic_cast<const UITextContent*>(&element);
@@ -360,6 +372,16 @@ void LoadRigidBody(const Json& json, Entity& entity) {
 	rigidBody->UpdateMassAndInertia(density);
 }
 
+void LoadAudioSource(const Json& json, Entity& entity) {
+	auto* source = entity.AddComponent<Component::AudioSource>(json.at("file").get<std::string>());
+	Read(json, "volume", source->volume);
+	Read(json, "loop", source->loop);
+	Read(json, "playOnStart", source->playOnStart);
+	Read(json, "is3D", source->is3D);
+	Read(json, "minDistance", source->minDistance);
+	Read(json, "maxDistance", source->maxDistance);
+}
+
 void LoadTextContent(const Json& json, UITextContent& text) {
 	std::string fontPath;
 	Read(json, "text", text.text);
@@ -470,6 +492,7 @@ const std::vector<ComponentLoader> COMPONENT_LOADERS{
 	{"PointLight", LoadPointLight},
 	{"DirectionalLight", LoadDirectionalLight},
 	{"Canvas", LoadCanvas},
+	{"AudioSource", LoadAudioSource},
 };
 
 // after the parents, because the size of a collider comes from the model and the scale in the world
@@ -568,6 +591,7 @@ std::string SceneSerializer::ToText(Scene& scene) {
 		SaveComponent<Component::DirectionalLight>(components, "DirectionalLight", *entity);
 		SaveComponent<Component::RigidBody>(components, "RigidBody", *entity);
 		SaveComponent<Component::Canvas>(components, "Canvas", *entity);
+		SaveComponent<Component::AudioSource>(components, "AudioSource", *entity);
 		entityJson["components"] = std::move(components);
 
 		json["entities"].push_back(std::move(entityJson));

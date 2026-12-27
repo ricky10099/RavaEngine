@@ -123,6 +123,7 @@ class Editor : public EngineLayer {
 	static void DrawBoneCombo(Entity& entity);
 	void DrawRigidBody(Shared<Entity> entity);
 	void DrawCanvas(Shared<Entity> entity);
+	static void DrawAudioSource(Shared<Entity> entity);
 	void DrawElementList(std::vector<Unique<UIElement>>& elements);
 	static bool DrawElement(UIElement& element);
 	static void DrawImageFile(UIImage& image);

@@ -205,6 +205,19 @@ physx::PxTransform RigidBody::GetPose(const entt::registry& registry, entt::enti
 	);
 }
 
+void AudioSource::SetFile(const std::string& path) {
+	filePath = path;
+	sound    = path.empty() ? nullptr : Sound::Load(path, AudioSystem::Group::SE);
+	isWaiting &= sound != nullptr;
+}
+
+void AudioSource::Stop() {
+	isWaiting = false;
+	if (sound) {
+		sound->Stop();
+	}
+}
+
 RigidBody::~RigidBody() {
 	if (!useDefaultMaterial) {
 		material->release();

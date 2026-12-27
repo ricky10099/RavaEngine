@@ -1362,6 +1362,7 @@ void Editor::DrawComponents(Shared<Entity> entity) {
 		DisplayAddComponentEntry<Component::Canvas>("Canvas");
 		DisplayAddComponentFromFile<Component::Model>("Model");
 		DisplayAddComponentFromFile<Component::Animation>("Animation");
+		DisplayAddComponentFromFile<Component::AudioSource>("Audio Source");
 		if (!entity->HasComponent<Component::RigidBody>() && ImGui::MenuItem("Rigid Body")) {
 			entity->AddRigidBody(PhysicsSystem::ColliderType::Box);
 		}
@@ -1511,6 +1512,7 @@ void Editor::DrawComponents(Shared<Entity> entity) {
 		}
 	});
 
+	DrawAudioSource(entity);
 	DrawRigidBody(entity);
 	DrawCanvas(entity);
 }
@@ -1821,6 +1823,51 @@ void Editor::DrawTextSettings(UITextContent& text) {
 	ImGui::DragFloat("Font Size", &text.fontSize, 0.5f, 1.0f, 1000.0f, "%g", ImGuiSliderFlags_AlwaysClamp);
 	DrawAnchorCombo("Align", text.alignment);
 	ImGui::SetItemTooltip("Where the text is in the rectangle of the element");
+}
+
+void Editor::DrawAudioSource(Shared<Entity> entity) {
+	DrawComponent<Component::AudioSource>("Audio Source", entity, [](auto& component) {
+		if (ImGui::Button("Sound...")) {
+			std::string filePath;
+			if (OpenFileDialog(filePath) && !filePath.empty()) {
+				component->SetFile(ToRelativePath(filePath));
+			}
+		}
+		ImGui::SameLine();
+		if (component->filePath.empty()) {
+			ImGui::TextDisabled("None");
+		} else if (DrawFileName(component->filePath, component->sound != nullptr)) {
+			component->SetFile("");
+		}
+
+		// directly with the sound, so that it can also be heard while the scene is edited
+		ImGui::BeginDisabled(!component->sound);
+		if (component->sound && component->sound->IsPlaying()) {
+			if (ImGui::Button("Stop")) {
+				component->Stop();
+			}
+		} else if (ImGui::Button("Listen")) {
+			component->sound->Play();
+		}
+		ImGui::EndDisabled();
+		ImGui::SetItemTooltip("Heard from the camera of the Viewport panel");
+
+		ImGui::SliderFloat("Volume", &component->volume, 0.0f, 1.0f, "%.2f");
+		ImGui::Checkbox("Loop", &component->loop);
+		ImGui::Checkbox("Play On Start", &component->playOnStart);
+		ImGui::Checkbox("3D", &component->is3D);
+		ImGui::SetItemTooltip("Quieter when the camera is further away, and from the side where the entity is");
+		if (component->is3D) {
+			ImGui::DragFloat(
+				"Min Distance", &component->minDistance, 0.1f, 0.0f, 10000.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp
+			);
+			ImGui::SetItemTooltip("In meters, up to here it is not quieter");
+			ImGui::DragFloat(
+				"Max Distance", &component->maxDistance, 0.1f, 0.0f, 10000.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp
+			);
+			ImGui::SetItemTooltip("In meters, from here it cannot be heard");
+		}
+	});
 }
 
 // Returns true when the file should not be used anymore.

@@ -8,6 +8,7 @@
 #include "Rava/Core/Timestep.h"
 #include "Rava/Physics/PhysicsSystem.h"
 #include "Rava/UI/UISystem.h"
+#include "Rava/Audio/AudioSystem.h"
 
 namespace Rava {
 class Camera;
@@ -66,6 +67,7 @@ class Engine {
 	Vulkan::Renderer m_renderer{&m_ravaWindow};
 	PhysicsSystem m_physicsSystem;
 	UISystem m_uiSystem;
+	AudioSystem m_audioSystem;  // destroyed after the scene, which has sounds
 	Unique<Scene> m_currentScene = nullptr;
 	Unique<Scene> m_nextScene    = nullptr;  // waits for the running code of the current one
 	Unique<EngineLayer> m_layer  = nullptr;

@@ -9,6 +9,7 @@
 #include "Rava/Physics/PhysicsSystem.h"
 #include "Rava/Scene/Entity.h"
 #include "Rava/UI/UIElement.h"
+#include "Rava/Audio/AudioSystem.h"
 
 namespace Rava::Component {
 struct Name {
@@ -185,6 +186,29 @@ struct RigidBody {
 			physx::PxRigidBodyExt::updateMassAndInertia(*rigidBody, density);
 		}
 	}
+};
+
+// A sound of the entity, which stops when the entity is destroyed. AudioSystem::PlaySE is for the ones that should not.
+struct AudioSource {
+	Unique<Sound> sound;  // nullptr when the file could not be loaded
+	std::string filePath;
+	float volume      = 1.0f;
+	bool loop         = false;
+	bool playOnStart  = false;  // of the game, or when the entity is created later
+	bool is3D         = true;   // from the position of the entity, otherwise it is the same everywhere
+	float minDistance = 1.0f;   // from the camera, up to here it is as loud as the volume
+	float maxDistance = 30.0f;  // from here it cannot be heard
+
+	bool isWaiting  = false;  // for AudioSystem, which starts it in this frame or when the editor starts to play
+	bool hasStarted = false;  // playOnStart is only used once
+
+	AudioSource() = default;
+	AudioSource(std::string_view path) { SetFile(std::string(path)); }
+
+	void SetFile(const std::string& path);
+	void Play() { isWaiting = sound != nullptr; }  // from the beginning, also when it already plays
+	void Stop();
+	bool IsPlaying() const { return isWaiting || (sound && sound->IsPlaying()); }
 };
 
 // The UI of the game, on top of the scene or at the entity in the world.
