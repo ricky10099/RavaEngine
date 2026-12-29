@@ -5,17 +5,24 @@
 #include "Rava/Core/Input.h"
 
 void Player::Update() {
+	glm::vec3 direction{0.0f};
 	if (Input::IsKeyPressing(Key::W)) {
-		Translate(glm::vec3{0.0f, 0.0f, -5.0f} * Rava::Timestep::DeltaTime());
+		direction.z -= 1.0f;
 	}
 	if (Input::IsKeyPressing(Key::S)) {
-		Translate(glm::vec3{0.0f, 0.0f, 5.0f} * Rava::Timestep::DeltaTime());
+		direction.z += 1.0f;
 	}
 	if (Input::IsKeyPressing(Key::A)) {
-		Translate(glm::vec3{-5.0f, 0.0f, 0.0f} * Rava::Timestep::DeltaTime());
+		direction.x -= 1.0f;
 	}
 	if (Input::IsKeyPressing(Key::D)) {
-		Translate(glm::vec3{5.0f, 0.0f, 0.0f} * Rava::Timestep::DeltaTime());
+		direction.x += 1.0f;
+	}
+
+	// Physics moves it, so that walls stop it. Gravity changes the y of the velocity.
+	if (HasComponent<Rava::Component::RigidBody>()) {
+		auto* rigidBody = GetComponent<Rava::Component::RigidBody>();
+		rigidBody->SetVelocity({direction.x * SPEED, rigidBody->GetVelocity().y, direction.z * SPEED});
 	}
 
 	if (Input::IsMouseButtonPressed()) {

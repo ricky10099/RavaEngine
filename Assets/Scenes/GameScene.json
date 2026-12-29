@@ -26,7 +26,15 @@
 					"dynamic": true,
 					"density": 1.0,
 					"offsetPosition": [0.0, 0.0, 0.0],
-					"offsetRotation": [0.0, 0.0, 0.0]
+					"offsetRotation": [0.0, 0.0, 0.0],
+					"freezeRotation": [true, true, true],
+					"material": {
+						"staticFriction": 0.0,
+						"dynamicFriction": 0.0,
+						"restitution": 0.0,
+						"frictionCombine": "Min",
+						"restitutionCombine": "Min"
+					}
 				}
 			}
 		},
@@ -54,7 +62,8 @@
 					"dynamic": false,
 					"density": 0.0,
 					"offsetPosition": [0.0, 0.0, 0.0],
-					"offsetRotation": [0.0, 0.0, 0.0]
+					"offsetRotation": [0.0, 0.0, 0.0],
+					"freezeRotation": [false, false, false]
 				}
 			}
 		},
@@ -82,7 +91,8 @@
 					"dynamic": false,
 					"density": 0.0,
 					"offsetPosition": [0.0, 0.0, 0.0],
-					"offsetRotation": [0.0, 0.0, 0.0]
+					"offsetRotation": [0.0, 0.0, 0.0],
+					"freezeRotation": [false, false, false]
 				}
 			}
 		},

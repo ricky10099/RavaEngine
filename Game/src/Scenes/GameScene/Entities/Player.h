@@ -8,4 +8,7 @@ class Player : public Rava::Entity {
 		: Rava::Entity(entity, scene, name) {}
 
 	virtual void Update() override;
+
+   private:
+	static constexpr float SPEED = 5.0f;  // m/s
 };

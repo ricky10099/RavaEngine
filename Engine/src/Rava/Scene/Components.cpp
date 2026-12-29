@@ -190,7 +190,64 @@ void RigidBody::CreateActor(Entity& entity) {
 		}
 	}
 
+	if (auto* dynamicActor = actor->is<physx::PxRigidDynamic>()) {
+		dynamicActor->setMaxDepenetrationVelocity(MAX_DEPENETRATION_VELOCITY);
+		if (dynamicActor->getShapes(&shape, 1) == 1 && !isTrigger) {
+			shape->setRestOffset(COLLIDER_GAP);
+		}
+	}
+	SetFreezeRotation(freezeRotation);
 	UpdateMassAndInertia(density);
+}
+
+void RigidBody::SetFreezeRotation(const glm::bvec3& axes) {
+	freezeRotation = axes;
+	if (auto* dynamicActor = actor->is<physx::PxRigidDynamic>()) {
+		dynamicActor->setRigidDynamicLockFlag(physx::PxRigidDynamicLockFlag::eLOCK_ANGULAR_X, axes.x);
+		dynamicActor->setRigidDynamicLockFlag(physx::PxRigidDynamicLockFlag::eLOCK_ANGULAR_Y, axes.y);
+		dynamicActor->setRigidDynamicLockFlag(physx::PxRigidDynamicLockFlag::eLOCK_ANGULAR_Z, axes.z);
+	}
+}
+
+void RigidBody::SetVelocity(const glm::vec3& velocity) {
+	auto* dynamicActor = actor->is<physx::PxRigidDynamic>();
+	if (dynamicActor && !dynamicActor->getRigidBodyFlags().isSet(physx::PxRigidBodyFlag::eKINEMATIC)) {
+		dynamicActor->setLinearVelocity(ToVec3(velocity));
+	}
+}
+
+glm::vec3 RigidBody::GetVelocity() const {
+	const auto* dynamicActor = actor->is<physx::PxRigidDynamic>();
+	return dynamicActor ? ToVec3(dynamicActor->getLinearVelocity()) : glm::vec3(0.0f);
+}
+
+physx::PxMaterial& RigidBody::GetOwnMaterial() {
+	if (useDefaultMaterial) {
+		material = Engine::s_Instance->GetPhysicsSystem().GetPhysics().createMaterial(
+			material->getStaticFriction(), material->getDynamicFriction(), material->getRestitution()
+		);
+		useDefaultMaterial = false;
+		ApplyMaterial();
+	}
+	return *material;
+}
+
+void RigidBody::ResetMaterial() {
+	if (useDefaultMaterial) {
+		return;
+	}
+	physx::PxMaterial* oldMaterial = material;
+	material                       = Engine::s_Instance->GetPhysicsSystem().GetDefaultPxMaterial();
+	useDefaultMaterial             = true;
+	ApplyMaterial();
+	oldMaterial->release();
+}
+
+void RigidBody::ApplyMaterial() {
+	physx::PxShape* shape = nullptr;
+	if (actor->getShapes(&shape, 1) == 1) {
+		shape->setMaterials(&material, 1);
+	}
 }
 
 void RigidBody::SetMovedByParent(bool isMovedByParent) {

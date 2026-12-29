@@ -2338,8 +2338,77 @@ void Editor::DrawAnchorCombo(const char* label, glm::vec2& anchor) {
 	}
 }
 
+void Editor::DrawPhysicsMaterial(Component::RigidBody& rigidBody) {
+	using CombineMode = physx::PxCombineMode;
+	static const std::pair<CombineMode::Enum, const char*> modes[] = {
+		{CombineMode::eAVERAGE, "Average"},
+		{CombineMode::eMIN, "Min"},
+		{CombineMode::eMULTIPLY, "Multiply"},
+		{CombineMode::eMAX, "Max"},
+	};
+	const auto drawCombineMode = [](const char* label, CombineMode::Enum& currentMode) {
+		bool changed           = false;
+		const char* modeString = "";
+		for (auto& [mode, name] : modes) {
+			if (mode == currentMode) {
+				modeString = name;
+			}
+		}
+		if (ImGui::BeginCombo(label, modeString)) {
+			for (auto& [mode, name] : modes) {
+				if (ImGui::Selectable(name, mode == currentMode) && mode != currentMode) {
+					currentMode = mode;
+					changed     = true;
+				}
+			}
+			ImGui::EndCombo();
+		}
+		ImGui::SetItemTooltip(
+			"How the values of two colliders that touch become one.\n"
+			"When they have different settings, the lower one of this list is used."
+		);
+		return changed;
+	};
+
+	const auto flags        = ImGuiSliderFlags_AlwaysClamp;
+	float staticFriction    = rigidBody.material->getStaticFriction();
+	float dynamicFriction   = rigidBody.material->getDynamicFriction();
+	float restitution       = rigidBody.material->getRestitution();
+	auto frictionCombine    = rigidBody.material->getFrictionCombineMode();
+	auto restitutionCombine = rigidBody.material->getRestitutionCombineMode();
+
+	// it gets its own material when the first value is changed
+	ImGui::SeparatorText("Physics Material");
+	ImGui::PushItemWidth(-ImGui::CalcTextSize("Restitution Combine").x - ImGui::GetStyle().ItemInnerSpacing.x);
+	if (ImGui::DragFloat("Static Friction", &staticFriction, 0.01f, 0.0f, 10.0f, "%.2f", flags)) {
+		rigidBody.GetOwnMaterial().setStaticFriction(staticFriction);
+	}
+	ImGui::SetItemTooltip("Holds it while it does not move");
+	if (ImGui::DragFloat("Dynamic Friction", &dynamicFriction, 0.01f, 0.0f, 10.0f, "%.2f", flags)) {
+		rigidBody.GetOwnMaterial().setDynamicFriction(dynamicFriction);
+	}
+	ImGui::SetItemTooltip("Slows it down while it slides");
+	if (drawCombineMode("Friction Combine", frictionCombine)) {
+		rigidBody.GetOwnMaterial().setFrictionCombineMode(frictionCombine);
+	}
+	if (ImGui::SliderFloat("Restitution", &restitution, 0.0f, 1.0f, "%.2f", flags)) {
+		rigidBody.GetOwnMaterial().setRestitution(restitution);
+	}
+	ImGui::SetItemTooltip("How much it bounces: 0 is not at all");
+	if (drawCombineMode("Restitution Combine", restitutionCombine)) {
+		rigidBody.GetOwnMaterial().setRestitutionCombineMode(restitutionCombine);
+	}
+	ImGui::PopItemWidth();
+
+	ImGui::BeginDisabled(rigidBody.useDefaultMaterial);
+	if (ImGui::Button("Reset to Default")) {
+		rigidBody.ResetMaterial();
+	}
+	ImGui::EndDisabled();
+}
+
 void Editor::DrawRigidBody(Shared<Entity> entity) {
-	DrawComponent<Component::RigidBody>("Rigid Body", entity, [&entity](auto& component) {
+	DrawComponent<Component::RigidBody>("Rigid Body", entity, [this, &entity](auto& component) {
 		using ColliderType = PhysicsSystem::ColliderType;
 		static const std::pair<ColliderType, const char*> colliders[] = {
 			{ColliderType::Box, "Box"},
@@ -2389,8 +2458,27 @@ void Editor::DrawRigidBody(Shared<Entity> entity) {
 		DrawVec3Control("Offset Position", component->offset.position, 0.0f, 110.0f);
 		DrawRotationControl("Offset Rotation", component->offset.rotation, 110.0f);
 
+		ImGui::BeginDisabled(!component->isDynamic);
+		glm::bvec3 freeze  = component->freezeRotation;
+		bool freezeChanged = false;
+		ImGui::AlignTextToFramePadding();
+		ImGui::TextUnformatted("Freeze Rotation");
+		ImGui::SetItemTooltip("Collisions do not turn it around these axes");
+		static const char* axisNames[] = {"X", "Y", "Z"};
+		for (int i = 0; i < 3; i++) {
+			ImGui::SameLine();
+			freezeChanged |= ImGui::Checkbox(axisNames[i], &freeze[i]);
+		}
+		if (freezeChanged) {
+			component->SetFreezeRotation(freeze);
+		}
+		ImGui::EndDisabled();
+
 		if (changed) {
 			component->CreateActor(*entity);
+		}
+		if (!component->isTrigger) {
+			DrawPhysicsMaterial(*component);
 		}
 	});
 }

@@ -11,6 +11,9 @@ class Engine;
 struct UIElement;
 struct UIImage;
 struct UITextContent;
+namespace Component {
+struct RigidBody;
+}
 class Editor : public EngineLayer {
    public:
 	Editor(Engine& engine);
@@ -148,6 +151,7 @@ class Editor : public EngineLayer {
 	void SetPlaying(EditorState state);
 	static void DrawBoneCombo(Entity& entity);
 	void DrawRigidBody(Shared<Entity> entity);
+	void DrawPhysicsMaterial(Component::RigidBody& rigidBody);
 	static void DrawMaterial(Shared<Entity> entity);
 	static void DrawMaterialSlot(MaterialSlot& slot, const Material& modelMaterial);
 	// value is for the materials that can also have a number instead of a picture

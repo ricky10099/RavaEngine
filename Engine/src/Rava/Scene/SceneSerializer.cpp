@@ -27,6 +27,13 @@ const std::vector<std::pair<PhysicsSystem::ColliderType, std::string>> COLLIDER_
 	{PhysicsSystem::ColliderType::TriangleMesh, "TriangleMesh"},
 };
 
+const std::vector<std::pair<physx::PxCombineMode::Enum, std::string>> COMBINE_NAMES{
+	{physx::PxCombineMode::eAVERAGE, "Average"},
+	{physx::PxCombineMode::eMIN, "Min"},
+	{physx::PxCombineMode::eMULTIPLY, "Multiply"},
+	{physx::PxCombineMode::eMAX, "Max"},
+};
+
 constexpr std::array<std::pair<Material::TextureIndices, const char*>, 5> PICTURE_NAMES{
 	{{Material::DIFFUSE_MAP_INDEX, "diffusePicture"},
 	 {Material::NORMAL_MAP_INDEX, "normalPicture"},
@@ -147,10 +154,19 @@ Json ToJson(const Component::RigidBody& rigidBody) {
 	json["density"]        = rigidBody.density;
 	json["offsetPosition"] = ToJson(rigidBody.offset.position);
 	json["offsetRotation"] = ToJson(rigidBody.offset.rotation);
+	json["freezeRotation"] = Json::array({rigidBody.freezeRotation.x, rigidBody.freezeRotation.y, rigidBody.freezeRotation.z});
 	if (!rigidBody.useDefaultMaterial) {
 		json["material"]["staticFriction"]  = rigidBody.material->getStaticFriction();
 		json["material"]["dynamicFriction"] = rigidBody.material->getDynamicFriction();
 		json["material"]["restitution"]     = rigidBody.material->getRestitution();
+		for (auto& [mode, name] : COMBINE_NAMES) {
+			if (mode == rigidBody.material->getFrictionCombineMode()) {
+				json["material"]["frictionCombine"] = name;
+			}
+			if (mode == rigidBody.material->getRestitutionCombineMode()) {
+				json["material"]["restitutionCombine"] = name;
+			}
+		}
 	}
 	return json;
 }
@@ -228,7 +244,7 @@ void SaveComponent(Json& json, const std::string& name, Entity& entity) {
 	}
 }
 
-// Puts lists that only contain numbers, such as positions, on one line.
+// Puts lists that only contain numbers or true and false, such as positions, on one line.
 std::string JoinNumberLists(const std::string& text) {
 	std::string result;
 	for (size_t i = 0; i < text.size(); ++i) {
@@ -238,7 +254,7 @@ std::string JoinNumberLists(const std::string& text) {
 			continue;
 		}
 
-		size_t end = text.find_first_not_of("0123456789+-.eE, \t\n", i + 1);
+		size_t end = text.find_first_not_of("0123456789+-.eE, \t\ntruefals", i + 1);
 		if (end != std::string::npos && text[end] == ']') {
 			for (++i; i < end; ++i) {
 				if (text[i] == ',') {
@@ -394,6 +410,17 @@ void LoadDirectionalLight(const Json& json, Entity& entity) {
 	Read(json, "direction", light->direction);
 }
 
+physx::PxCombineMode::Enum ReadCombineMode(const Json& json, const char* key) {
+	std::string name = "Average";
+	Read(json, key, name);
+	for (auto& [mode, modeName] : COMBINE_NAMES) {
+		if (modeName == name) {
+			return mode;
+		}
+	}
+	throw std::runtime_error("unknown " + std::string(key) + " '" + name + "'");
+}
+
 void LoadRigidBody(const Json& json, Entity& entity) {
 	std::string colliderName = "Box";
 	Read(json, "collider", colliderName);
@@ -420,7 +447,11 @@ void LoadRigidBody(const Json& json, Entity& entity) {
 		Read(values, "staticFriction", staticFriction);
 		Read(values, "dynamicFriction", dynamicFriction);
 		Read(values, "restitution", restitution);
+		const auto frictionCombine    = ReadCombineMode(values, "frictionCombine");
+		const auto restitutionCombine = ReadCombineMode(values, "restitutionCombine");
 		material = physicsSystem.GetPhysics().createMaterial(staticFriction, dynamicFriction, restitution);
+		material->setFrictionCombineMode(frictionCombine);
+		material->setRestitutionCombineMode(restitutionCombine);
 	}
 
 	auto* rigidBody = entity.AddRigidBody(collider->first, isTrigger, isDynamic, material);
@@ -429,6 +460,9 @@ void LoadRigidBody(const Json& json, Entity& entity) {
 	float density = 0.0f;
 	Read(json, "density", density);
 	rigidBody->UpdateMassAndInertia(density);
+	std::array<bool, 3> freezeRotation{};
+	Read(json, "freezeRotation", freezeRotation);
+	rigidBody->SetFreezeRotation({freezeRotation[0], freezeRotation[1], freezeRotation[2]});
 }
 
 void LoadAudioSource(const Json& json, Entity& entity) {

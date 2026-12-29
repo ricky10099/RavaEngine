@@ -168,8 +168,15 @@ struct RigidBody {
 	bool isTrigger                           = false;
 	bool isDynamic                           = false;
 	float density                            = 0.0f;  // 0 keeps the default mass of PhysX, which is 1
+	glm::bvec3 freezeRotation{false};                 // collisions do not turn it around these axes, SetRotation does
 
 	std::vector<glm::vec3> colliderLines;  // to draw the actor, empty until it is drawn
+
+	// How fast colliders that are in each other are pushed apart, in m/s. Without a limit they shoot away.
+	static constexpr float MAX_DEPENETRATION_VELOCITY = 3.0f;
+	// Space that a dynamic one keeps to the others, in meters. Without it, it trips over the edges of the triangles
+	// of a flat ground.
+	static constexpr float COLLIDER_GAP = 0.005f;
 
 	RigidBody() = delete;
 	NO_COPY(RigidBody)
@@ -183,6 +190,17 @@ struct RigidBody {
 	~RigidBody();
 
 	void CreateActor(Entity& entity);  // replaces the current actor
+	void SetFreezeRotation(const glm::bvec3& axes);
+
+	// In m/s. Unlike a change of the Transform, it does not put the entity into a wall.
+	// Only a dynamic one without a parent has a velocity.
+	void SetVelocity(const glm::vec3& velocity);
+	glm::vec3 GetVelocity() const;
+
+	// The default material belongs to all of them, so this gives it a copy of its own to change.
+	physx::PxMaterial& GetOwnMaterial();
+	void ResetMaterial();  // back to the default one
+
 	// The parent moves a dynamic one as well, and physics only moves it again after it is detached.
 	void SetMovedByParent(bool isMovedByParent);
 
@@ -198,6 +216,9 @@ struct RigidBody {
 			physx::PxRigidBodyExt::updateMassAndInertia(*rigidBody, density);
 		}
 	}
+
+   private:
+	void ApplyMaterial();  // to the shape of the actor
 };
 
 // A sound of the entity, which stops when the entity is destroyed. AudioSystem::PlaySE is for the ones that should not.
