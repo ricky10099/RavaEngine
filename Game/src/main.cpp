@@ -13,7 +13,7 @@ int main() {
 		engine.LoadScene(CreateStartScene());
 		engine.Run();
 	} catch (const std::exception& e) {
-		std::cerr << e.what() << '\n';
+		Rava::Log::GetEngineLogger()->critical("The game stopped: {0}", e.what());
 		return EXIT_FAILURE;
 	}
 

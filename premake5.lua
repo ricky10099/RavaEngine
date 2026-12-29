@@ -141,6 +141,10 @@ RavaApp("Game")
 
 -- the editor, with the scenes of the game
 RavaApp("Editor")
+	-- no console, the messages are in the Log panel
+	kind "WindowedApp"
+	entrypoint "mainCRTStartup"
+
 	files {
 		"Game/src/**.cpp",
 		"Game/src/**.h",

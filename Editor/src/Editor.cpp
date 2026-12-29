@@ -32,6 +32,18 @@ constexpr auto ENTITY_PAYLOAD = "Entity";  // a pointer to the one that is dragg
 constexpr float GIZMO_SIZE    = 64.0f;     // in pixels
 constexpr float CLICK_SIZE    = 3.0f;      // in pixels, moving the mouse further than this is not a click
 Editor* s_instance            = nullptr;   // for the callback of the window
+
+constexpr std::array LOG_LEVELS{"Info", "Warn", "Error"};
+constexpr std::array LOG_COLORS{
+	ImVec4{0.95f, 0.96f, 0.98f, 1.0f},
+	ImVec4{1.0f, 0.8f, 0.25f, 1.0f},
+	ImVec4{1.0f, 0.4f, 0.35f, 1.0f}
+};
+
+// The index in LOG_LEVELS, Critical is shown as an Error.
+int GetLevelIndex(const LogMessage& message) {
+	return std::clamp(static_cast<int>(message.level) - static_cast<int>(spdlog::level::info), 0, 2);
+}
 }  // namespace
 
 Editor::Editor(Engine& engine)
@@ -194,6 +206,7 @@ void Editor::Organize(Scene* scene) {
 	DrawSceneHierarchy(scene);
 	DrawViewport();
 	DrawCanvasPanel();  // after the canvas can be removed
+	DrawLog();
 
 	ImGui::Begin("Render Setting");
 	ImGui::ColorEdit3("Clear Color", (float*)&m_engine.clearColor);
@@ -251,7 +264,84 @@ void Editor::DrawDockSpace() {
 		ImGui::DockBuilderFinish(dockSpace);
 	}
 
+	// below the Viewport, also for a layout that was saved before there was this panel
+	const ImGuiWindowSettings* viewport = ImGui::FindWindowSettingsByID(ImHashStr("Viewport"));
+	const ImGuiDockNode* node           = viewport ? ImGui::DockBuilderGetNode(viewport->DockId) : nullptr;
+	if (node && !ImGui::FindWindowSettingsByID(ImHashStr("Log"))) {
+		ImGui::DockBuilderSetNodeSize(node->ID, node->SizeRef);  // a saved node has no size before it is drawn
+		const ImGuiID bottom = ImGui::DockBuilderSplitNode(node->ID, ImGuiDir_Down, 0.25f, nullptr, nullptr);
+		ImGui::DockBuilderDockWindow("Log", bottom);
+		ImGui::DockBuilderFinish(dockSpace);
+	}
+
 	ImGui::DockSpaceOverViewport(dockSpace, window);
+}
+
+// The messages of ENGINE_INFO, LOG_INFO and the levels above.
+void Editor::DrawLog() {
+	for (LogMessage& message : Log::TakeMessages()) {
+		LogMessage* last = m_logMessages.empty() ? nullptr : &m_logMessages.back();
+		if (last && last->level == message.level && last->text == message.text) {
+			last->time = message.time;
+			last->count++;
+		} else {
+			m_logMessages.push_back(std::move(message));
+		}
+	}
+	while (m_logMessages.size() > Log::MAX_MESSAGES) {
+		m_logMessages.pop_front();
+	}
+
+	if (ImGui::Begin("Log")) {
+		if (ImGui::Button("Clear")) {
+			m_logMessages.clear();
+		}
+		std::array<int, LOG_LEVELS.size()> counts{};
+		for (const LogMessage& message : m_logMessages) {
+			counts[GetLevelIndex(message)] += message.count;
+		}
+		for (size_t i = 0; i < LOG_LEVELS.size(); ++i) {
+			ImGui::SameLine();
+			// only the part after ### is the ID, so it stays the same when the number changes
+			const std::string label = std::format("{0} ({1})###{0}", LOG_LEVELS[i], counts[i]);
+			ImGui::Checkbox(label.c_str(), &m_showLog[i]);
+		}
+		ImGui::Separator();
+
+		ImGui::BeginChild("Messages");
+		for (size_t i = 0; i < m_logMessages.size(); ++i) {
+			const LogMessage& message = m_logMessages[i];
+			const int level           = GetLevelIndex(message);
+			if (!m_showLog[level]) {
+				continue;
+			}
+			ImGui::PushID(static_cast<int>(i));
+			ImGui::TextDisabled("%s", message.time.c_str());
+			ImGui::SameLine();
+			if (message.count > 1) {
+				ImGui::TextDisabled("(x%d)", message.count);
+				ImGui::SameLine();
+			}
+			ImGui::PushStyleColor(ImGuiCol_Text, LOG_COLORS[level]);
+			ImGui::PushTextWrapPos();
+			ImGui::TextUnformatted(message.text.c_str());
+			ImGui::PopTextWrapPos();
+			ImGui::PopStyleColor();
+			if (ImGui::BeginPopupContextItem("Message")) {
+				if (ImGui::MenuItem("Copy")) {
+					ImGui::SetClipboardText(message.text.c_str());
+				}
+				ImGui::EndPopup();
+			}
+			ImGui::PopID();
+		}
+		// follow the new messages, until the user scrolls up
+		if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY()) {
+			ImGui::SetScrollHereY(1.0f);
+		}
+		ImGui::EndChild();
+	}
+	ImGui::End();
 }
 
 // Shows the scene, and the gizmo of the selected entity on top of it.

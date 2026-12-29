@@ -22,6 +22,8 @@ using namespace std::literals::chrono_literals;
 #include <sstream>
 #include <array>
 #include <vector>
+#include <deque>
+#include <mutex>
 #include <unordered_map>
 #include <unordered_set>
 #include <set>
@@ -38,6 +40,8 @@ using namespace std::literals::chrono_literals;
 #pragma warning(pop)
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/sinks/basic_file_sink.h>
+#include <spdlog/sinks/callback_sink.h>
+#include <spdlog/sinks/msvc_sink.h>
 
 ////////////////////////////////////////////////////////////////////////
 // GLFW

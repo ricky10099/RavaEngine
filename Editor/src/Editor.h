@@ -97,6 +97,9 @@ class Editor : public EngineLayer {
 	glm::vec2 m_lastClick{-1.0f};            // where an element was selected
 	ElementDrag m_elementDrag;
 
+	std::deque<LogMessage> m_logMessages;
+	std::array<bool, 3> m_showLog{true, true, true};  // Info, Warn and Error
+
 	Camera m_editorCamera;
 	glm::vec3 m_editorCameraPosition   = {0.0f, 2.0f, 2.0f};
 	glm::vec3 m_editorCameraRotation   = {0.0f, 0.0f, 0.0f};
@@ -144,6 +147,7 @@ class Editor : public EngineLayer {
 	UIElement* GetSelectedElement();
 	Shared<Entity> GetCanvasEntity();
 	void DrawCanvasPanel();
+	void DrawLog();
 	void DrawCanvasCombo(const Shared<Entity>& canvasEntity);
 	void MoveCanvas(const glm::vec2& panelPosition, const glm::vec2& panelSize, const glm::vec2& canvasSize);
 	void SelectElement(const Shared<Entity>& canvasEntity, const glm::vec2& position);

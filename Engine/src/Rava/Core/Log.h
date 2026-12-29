@@ -1,6 +1,18 @@
 #pragma once
 
 namespace Rava {
+struct LogMessage {
+	spdlog::level::level_enum level;
+	std::string time;
+	std::string text;
+	int count = 1;  // of the same message in a row
+};
+
+// Trace: details for looking into a problem, only in Rava.log
+// Info:  what was done, such as a saved scene
+// Warn:  it goes on, but not as expected
+// Error: it could not be done
+// Critical: the program stops, ENGINE_CRITICAL also shows a message box
 class Log {
    public:
 	Log() { Init(); }
@@ -13,7 +25,14 @@ class Log {
 
 	static std::shared_ptr<spdlog::logger>& GetLogger() { return s_logger; }
 
+	// The messages since the last call, without Trace. Only the newest MAX_MESSAGES are kept.
+	static std::deque<LogMessage> TakeMessages();
+	static constexpr size_t MAX_MESSAGES = 1000;
+
    private:
+	static void KeepMessage(const spdlog::details::log_msg& message);
+	static void ShowMessageBox(const spdlog::details::log_msg& message);
+
 	static std::shared_ptr<spdlog::logger> s_engineLogger;
 	static std::shared_ptr<spdlog::logger> s_logger;
 };
