@@ -21,9 +21,10 @@
 namespace Vulkan {
 // Drawn on top of the scene to help editing it, so all of it is off in the game.
 struct OverlaySetting {
-	bool showGrid     = false;
-	bool showCollider = false;
-	bool showBone     = false;
+	bool showGrid       = false;
+	bool showCollider   = false;
+	bool showBone       = false;
+	bool showNavigation = false;
 };
 
 // A canvas that is drawn to its own image, for the editor to show it in a panel.
@@ -58,7 +59,7 @@ class Renderer {
 	void RenderpassEntities(entt::registry& registry, Rava::Camera& camera);
 	void RenderEntities(Rava::Scene* scene);
 	void RenderEnv(entt::registry& registry);
-	void RenderOverlay(entt::registry& registry, const OverlaySetting& setting);
+	void RenderOverlay(Rava::Scene* scene, const OverlaySetting& setting);
 	// of the game, RenderpassGUI is for the layer
 	void RenderUI(entt::registry& registry, const Rava::Camera& camera, bool showScreenSpace);
 	void RenderpassGUI(const CanvasView& canvasView);

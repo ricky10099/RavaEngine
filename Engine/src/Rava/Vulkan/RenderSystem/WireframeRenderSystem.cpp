@@ -16,7 +16,9 @@ constexpr glm::vec4 STATIC_COLOR{0.3f, 0.7f, 1.0f, 1.0f};
 constexpr glm::vec4 DYNAMIC_COLOR{0.4f, 1.0f, 0.4f, 1.0f};
 constexpr glm::vec4 TRIGGER_COLOR{1.0f, 0.9f, 0.2f, 1.0f};
 constexpr glm::vec4 BONE_COLOR{1.0f, 1.0f, 1.0f, 1.0f};
-constexpr float HIDDEN_ALPHA = 0.25f;  // of the part of a collider that is behind a model
+constexpr glm::vec4 FREE_COLOR{0.2f, 1.0f, 0.3f, 1.0f};
+constexpr glm::vec4 BLOCKED_COLOR{1.0f, 0.2f, 0.2f, 1.0f};
+constexpr float HIDDEN_ALPHA = 0.25f;  // of the part of a line that is behind a model, except for the bones
 
 constexpr int CIRCLE_SEGMENTS = 32;
 
@@ -323,6 +325,30 @@ void WireframeRenderSystem::AddBones(entt::registry& registry) {
 	}
 }
 
+// A square for each cell: green can be walked on, red cannot.
+void WireframeRenderSystem::AddNavigation(const Rava::NavigationGrid& navigation) {
+	constexpr float HEIGHT = 0.05f;                                  // meters above the ground, or it would hide the lines
+	const float half       = navigation.GetCellSize() / 2.0f * 0.9f;  // with a gap, so that both colors can be seen
+	const glm::vec3 x{half, 0.0f, 0.0f}, z{0.0f, 0.0f, half};
+	for (bool isFree : {false, true}) {
+		LineBatch batch{};
+		batch.color      = isFree ? FREE_COLOR : BLOCKED_COLOR;
+		batch.firstPoint = static_cast<u32>(m_points.size());
+		for (int cell = 0; cell < navigation.GetCellCount(); ++cell) {
+			if (navigation.IsFree(cell) != isFree) {
+				continue;
+			}
+			const glm::vec3 center    = navigation.GetCenter(cell) + glm::vec3{0.0f, HEIGHT, 0.0f};
+			const glm::vec3 corners[] = {center - x - z, center + x - z, center + x + z, center - x + z};
+			for (int i = 0; i < 4; ++i) {
+				AddLine(m_points, corners[i], corners[(i + 1) % 4]);
+			}
+		}
+		batch.pointCount = static_cast<u32>(m_points.size()) - batch.firstPoint;
+		m_batches.push_back(batch);
+	}
+}
+
 void WireframeRenderSystem::UploadPoints(int frameIndex) {
 	const u32 pointCount = static_cast<u32>(m_points.size());
 	auto& buffer         = m_vertexBuffers[frameIndex];
@@ -358,7 +384,13 @@ void WireframeRenderSystem::DrawBatch(FrameInfo& frameInfo, const LineBatch& bat
 	vkCmdDraw(frameInfo.commandBuffer, batch.pointCount, 1, batch.firstPoint, 0);
 }
 
-void WireframeRenderSystem::Render(FrameInfo& frameInfo, entt::registry& registry, bool showCollider, bool showBone) {
+void WireframeRenderSystem::Render(
+	FrameInfo& frameInfo,
+	entt::registry& registry,
+	bool showCollider,
+	bool showBone,
+	const Rava::NavigationGrid* navigation
+) {
 	m_points.clear();
 	m_batches.clear();
 	if (showCollider) {
@@ -366,6 +398,9 @@ void WireframeRenderSystem::Render(FrameInfo& frameInfo, entt::registry& registr
 	}
 	if (showBone) {
 		AddBones(registry);
+	}
+	if (navigation) {
+		AddNavigation(*navigation);
 	}
 	if (m_points.empty()) {
 		return;
@@ -392,7 +427,7 @@ void WireframeRenderSystem::Render(FrameInfo& frameInfo, entt::registry& registr
 		DrawBatch(frameInfo, batch, batch.isBone ? 1.0f : HIDDEN_ALPHA);
 	}
 
-	// the part of the colliders that is not behind a model
+	// the part of the others that is not behind a model
 	m_pipeline->Bind(frameInfo.commandBuffer);
 	for (const auto& batch : m_batches) {
 		if (!batch.isBone) {

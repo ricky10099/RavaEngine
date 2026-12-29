@@ -522,14 +522,18 @@ void Renderer::RenderEnv(entt::registry& registry) {
 	}
 }
 
-void Renderer::RenderOverlay(entt::registry& registry, const OverlaySetting& setting) {
+void Renderer::RenderOverlay(Rava::Scene* scene, const OverlaySetting& setting) {
 	if (m_currentCommandBuffer) {
 		if (setting.showGrid) {
 			m_gridRenderSystem->Render(m_frameInfo);
 		}
-		if (setting.showCollider || setting.showBone) {
-			m_wireframeRenderSystem->Render(m_frameInfo, registry, setting.showCollider, setting.showBone);
-		}
+		m_wireframeRenderSystem->Render(
+			m_frameInfo,
+			scene->GetRegistry(),
+			setting.showCollider,
+			setting.showBone,
+			setting.showNavigation ? &scene->GetNavigation() : nullptr
+		);
 	}
 }
 

@@ -330,6 +330,11 @@ void Editor::DrawRenderSetting() {
 	ImGui::SetItemTooltip("Of the directional light. Higher is sharper, but slower");
 	ImGui::Checkbox("Show Collider", &m_engine.overlay.showCollider);
 	ImGui::Checkbox("Show Rigging Bone", &m_engine.overlay.showBone);
+	ImGui::Checkbox("Show Navigation", &m_engine.overlay.showNavigation);
+	ImGui::SetItemTooltip(
+		"Where characters can walk: green can be reached, red cannot. Only in a scene that builds its navigation, "
+		"and changes are seen after playing the scene"
+	);
 	ImGui::Checkbox("Show Screen Space UI", &m_engine.showUI);
 	ImGui::SetItemTooltip("In the Viewport. While it is hidden, its buttons cannot be clicked there");
 	ImGui::End();

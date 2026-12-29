@@ -2,9 +2,10 @@
 
 #include "Rava/Vulkan/Pipeline.h"
 #include "Rava/Vulkan/Buffer.h"
+#include "Rava/Navigation/NavigationGrid.h"
 
 namespace Vulkan {
-// Draws the colliders of the physics and the bones of the models as lines.
+// Draws the colliders of the physics, the bones of the models and the navigation grid as lines.
 class WireframeRenderSystem {
    public:
 	WireframeRenderSystem(VkRenderPass renderPass, VkDescriptorSetLayout globalSetLayout);
@@ -12,7 +13,14 @@ class WireframeRenderSystem {
 
 	NO_COPY(WireframeRenderSystem)
 
-	void Render(FrameInfo& frameInfo, entt::registry& registry, bool showCollider, bool showBone);
+	// navigation is nullptr when it is not shown
+	void Render(
+		FrameInfo& frameInfo,
+		entt::registry& registry,
+		bool showCollider,
+		bool showBone,
+		const Rava::NavigationGrid* navigation
+	);
 
    private:
 	// Lines that are drawn together. Every two points are a line.
@@ -29,6 +37,7 @@ class WireframeRenderSystem {
 
 	void AddColliders(entt::registry& registry);
 	void AddBones(entt::registry& registry);
+	void AddNavigation(const Rava::NavigationGrid& navigation);
 	void UploadPoints(int frameIndex);
 	void DrawBatch(FrameInfo& frameInfo, const LineBatch& batch, float alpha);
 

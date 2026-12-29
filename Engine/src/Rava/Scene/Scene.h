@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Rava/Navigation/NavigationGrid.h"
+
 namespace physx {
 class PxScene;
 }
@@ -51,6 +53,7 @@ class Scene {
 	const Shared<Entity>& GetEntity(u32 index) { return m_entities[index]; }
 	size_t GetEntitySize() { return m_entities.size(); }
 	physx::PxScene* GetPxScene() { return m_pxScene; }
+	NavigationGrid& GetNavigation() { return m_navigation; }
 
    protected:
 	std::string m_name;
@@ -58,6 +61,7 @@ class Scene {
 	entt::registry m_registry;
 	physx::PxScene* m_pxScene = nullptr;
 	std::vector<Shared<Entity>> m_entities;
+	NavigationGrid m_navigation;  // empty until the scene calls Build, such as in Init
 
    private:
 	bool m_isUpdating = false;  // the code of the game is running, so the list of entities must not get shorter
