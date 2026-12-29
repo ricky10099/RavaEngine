@@ -429,7 +429,7 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL DebugCallback(
 			ENGINE_WARN(pCallbackData->pMessage);
 			return VK_FALSE;
 		case VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT:
-			ENGINE_INFO(pCallbackData->pMessage);
+			ENGINE_TRACE(pCallbackData->pMessage);
 			return VK_FALSE;
 		case VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT:
 			ENGINE_TRACE(pCallbackData->pMessage);

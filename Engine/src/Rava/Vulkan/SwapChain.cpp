@@ -166,7 +166,7 @@ VkPresentModeKHR SwapChain::ChooseSwapPresentMode(const std::vector<VkPresentMod
 	// Look for Mailbox presentation mode
 	for (const auto& availablePresentMode : availablePresentModes) {
 		if (availablePresentMode == VK_PRESENT_MODE_MAILBOX_KHR) {
-			ENGINE_INFO("Present mode: Mailbox");
+			ENGINE_TRACE("Present mode: Mailbox");
 			return availablePresentMode;
 		}
 	}
@@ -178,7 +178,7 @@ VkPresentModeKHR SwapChain::ChooseSwapPresentMode(const std::vector<VkPresentMod
 	//   }
 	// }
 
-	ENGINE_INFO("Present mode: V-Sync");
+	ENGINE_TRACE("Present mode: V-Sync");
 	return VK_PRESENT_MODE_FIFO_KHR;
 }
 

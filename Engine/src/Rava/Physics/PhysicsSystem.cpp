@@ -14,7 +14,7 @@ PhysicsSystem::PhysicsSystem()
 	, m_defaultMaterial(m_physics->createMaterial(0.8f, 0.8f, 0.6f)) {
 	m_pvd->disconnect();
 
-	ENGINE_INFO("Physics System initialized");
+	ENGINE_TRACE("Physics System initialized");
 }
 
 PhysicsSystem::~PhysicsSystem() {
@@ -73,9 +73,9 @@ physx::PxScene* PhysicsSystem::CreatePhysXScene() {
 		pvdClient->setScenePvdFlag(physx::PxPvdSceneFlag::eTRANSMIT_SCENEQUERIES, true);
 	}
 	if (m_pvd->connect(*m_pvdTransport, physx::PxPvdInstrumentationFlag::eALL)) {
-		ENGINE_INFO("Connected to PhysX Visual Debugger");
+		ENGINE_TRACE("Connected to PhysX Visual Debugger");
 	} else {
-		ENGINE_INFO("Unable to connect to PhysX Visual Debugger");
+		ENGINE_TRACE("Unable to connect to PhysX Visual Debugger");
 	}
 #endif
 

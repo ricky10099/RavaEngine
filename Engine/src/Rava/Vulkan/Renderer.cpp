@@ -202,7 +202,7 @@ void Renderer::RecreateSwapChain() {
 	if (m_swapChain == nullptr) {
 		m_swapChain = std::make_unique<SwapChain>(extent);
 	} else {
-		ENGINE_INFO("recreating swapchain at frame {0}", m_frameCounter);
+		ENGINE_TRACE("recreating swapchain at frame {0}", m_frameCounter);
 		std::shared_ptr<SwapChain> oldSwapChain = std::move(m_swapChain);
 		m_swapChain                             = std::make_unique<SwapChain>(extent, oldSwapChain);
 		if (!oldSwapChain->CompareSwapFormats(*m_swapChain.get())) {

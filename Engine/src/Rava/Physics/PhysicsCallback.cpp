@@ -8,7 +8,7 @@ namespace Rava {
 void PhysicsErrorCallback::reportError(physx::PxErrorCode::Enum code, const char* msg, const char* file, int line) {
 	switch (code) {
 		case physx::PxErrorCode::eNO_ERROR:
-			ENGINE_INFO("File: {0}, Line: {1}, {2}", file, line, msg);
+			ENGINE_TRACE("File: {0}, Line: {1}, {2}", file, line, msg);
 			break;
 		case physx::PxErrorCode::eINVALID_PARAMETER:
 			ENGINE_ERROR("File: {0}, Line: {1}, Invlid parameter: {2}", file, line, msg);
@@ -20,7 +20,7 @@ void PhysicsErrorCallback::reportError(physx::PxErrorCode::Enum code, const char
 			ENGINE_ERROR("File: {0}, Line: {1}, Out of memory: {2}", file, line, msg);
 			break;
 		case physx::PxErrorCode::eDEBUG_INFO:
-			ENGINE_INFO("File: {0}, Line: {1}, {2}", file, line, msg);
+			ENGINE_TRACE("File: {0}, Line: {1}, {2}", file, line, msg);
 			break;
 		case physx::PxErrorCode::eDEBUG_WARNING:
 			ENGINE_WARN("File: {0}, Line: {1}, {2}", file, line, msg);

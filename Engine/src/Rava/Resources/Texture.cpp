@@ -77,7 +77,7 @@ bool Texture::Init(const unsigned char* data, int length, bool sRGB) {
 		ok = Create();
 		stbi_image_free(m_localBuffer);
 	} else {
-		std::cout << "Texture: Couldn't load file " << m_fileName << std::endl;
+		ENGINE_ERROR("Texture: Couldn't load file {0}", m_fileName);
 	}
 	return ok;
 }

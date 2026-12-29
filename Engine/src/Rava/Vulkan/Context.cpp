@@ -104,7 +104,7 @@ void Context::PickPhysicalDevice() {
 	if (deviceCount == 0) {
 		ENGINE_CRITICAL("Failed to Find GPUs with Vulkan support!");
 	}
-	ENGINE_INFO("Device count: {0}", deviceCount);
+	ENGINE_TRACE("Device count: {0}", deviceCount);
 
 	std::vector<VkPhysicalDevice> devices(deviceCount);
 	vkEnumeratePhysicalDevices(m_instance, &deviceCount, devices.data());
@@ -122,7 +122,7 @@ void Context::PickPhysicalDevice() {
 
 	// Information about the device itself (ID, name, type, vendor, etc)
 	vkGetPhysicalDeviceProperties(m_physicalDevice, &properties);
-	ENGINE_INFO("Physical Device: ", properties.deviceName);
+	ENGINE_TRACE("Physical Device: {0}", properties.deviceName);
 }
 
 void Context::CreateLogicalDevice() {
@@ -241,17 +241,17 @@ void Context::HasGflwRequiredInstanceExtensions() {
 	vkEnumerateInstanceExtensionProperties(nullptr, &extensionCount, extensions.data());
 
 	// Check if given extensions are in list of available extensions
-	ENGINE_INFO("Available Extensions:");
+	ENGINE_TRACE("Available Extensions:");
 	std::unordered_set<std::string_view> available;
 	for (const auto& extension : extensions) {
-		ENGINE_INFO("\t{0}", extension.extensionName);
+		ENGINE_TRACE("\t{0}", extension.extensionName);
 		available.insert(extension.extensionName);
 	}
 
-	ENGINE_INFO("Required Extensions:");
+	ENGINE_TRACE("Required Extensions:");
 	auto requiredExtensions = GetRequiredExtensions();
 	for (const auto& required : requiredExtensions) {
-		ENGINE_INFO("\t{0}", required);
+		ENGINE_TRACE("\t{0}", required);
 		if (available.find(required) == available.end()) {
 			ENGINE_CRITICAL("Missing required glfw extension");
 		}

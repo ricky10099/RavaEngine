@@ -450,7 +450,7 @@ void ModelLoader::AssignMaterial(Mesh& mesh, const int materialIndex) {
 		// create material descriptor
 		material.materialDescriptor = std::make_shared<Vulkan::MaterialDescriptor>(mesh.material, mesh.material.materialTextures);
 	}
-	ENGINE_INFO("Material assigned (ufbx): material index {0}", materialIndex);
+	ENGINE_TRACE("Material assigned (ufbx): material index {0}", materialIndex);
 }
 
 void ModelLoader::CalculateTangents() {
