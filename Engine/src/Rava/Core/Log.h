@@ -8,11 +8,13 @@ struct LogMessage {
 	int count = 1;  // of the same message in a row
 };
 
-// Trace: details for looking into a problem, only in Rava.log
+// Trace: details for looking into a problem, only in the file
 // Info:  what was done, such as a saved scene
 // Warn:  it goes on, but not as expected
 // Error: it could not be done
 // Critical: the program stops, ENGINE_CRITICAL also shows a message box
+//
+// The file is a new one in the Logs folder at each start, such as Logs/2026-12-29_22-55-07_Rava.log.
 class Log {
    public:
 	Log() { Init(); }
@@ -30,11 +32,13 @@ class Log {
 	static constexpr size_t MAX_MESSAGES = 1000;
 
    private:
+	static void DeleteOldFiles();
 	static void KeepMessage(const spdlog::details::log_msg& message);
 	static void ShowMessageBox(const spdlog::details::log_msg& message);
 
 	static std::shared_ptr<spdlog::logger> s_engineLogger;
 	static std::shared_ptr<spdlog::logger> s_logger;
+	static std::string s_filePath;
 };
 }  // namespace Rava
 

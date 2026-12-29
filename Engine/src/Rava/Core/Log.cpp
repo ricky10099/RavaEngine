@@ -1,21 +1,35 @@
 #include "ravapch.h"
 
+#include <map>
+#include <regex>
+
+#include <spdlog/fmt/chrono.h>
+
 namespace Rava {
 namespace {
+constexpr auto LOGS_DIR        = "Logs";
+constexpr size_t MAX_STARTS    = 10;               // that have a file
+constexpr size_t MAX_FILE_SIZE = 5 * 1024 * 1024;  // in bytes, and there are up to two files for each start
+
 std::deque<LogMessage> s_messages;
 std::mutex s_messagesMutex;  // PhysX and the audio have their own threads
 }  // namespace
 
 std::shared_ptr<spdlog::logger> Log::s_engineLogger;
 std::shared_ptr<spdlog::logger> Log::s_logger;
+std::string Log::s_filePath;
 
 void Log::Init() {
-	auto fileSink    = std::make_shared<spdlog::sinks::basic_file_sink_mt>("Rava.log", true);
+	const std::tm time = spdlog::details::os::localtime();
+	s_filePath         = fmt::format("{}/{:%Y-%m-%d_%H-%M-%S}_Rava.log", LOGS_DIR, time);
+
+	// When the file is full, it goes on in a new one and keeps the last full one as _Rava.1.log.
+	auto fileSink    = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(s_filePath, MAX_FILE_SIZE, 1);
 	auto consoleSink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
 	auto outputSink  = std::make_shared<spdlog::sinks::msvc_sink_mt>();  // the Output window of Visual Studio
 	auto messageSink = std::make_shared<spdlog::sinks::callback_sink_mt>(KeepMessage);
 
-	fileSink->set_pattern("[%T] [%l] %n: %v");
+	fileSink->set_pattern("[%Y-%m-%d %T] [%l] %n: %v");
 	consoleSink->set_pattern("[%T] [%^%l%$] %n: %v");
 	outputSink->set_pattern("[%T] [%l] %n: %v");
 
@@ -44,6 +58,34 @@ void Log::Init() {
 	spdlog::register_logger(s_logger);
 	s_logger->set_level(spdlog::level::trace);
 	s_logger->flush_on(spdlog::level::trace);
+
+	DeleteOldFiles();
+}
+
+// Only the files that Init makes, and not anything else in the folder.
+void Log::DeleteOldFiles() {
+	static const std::regex s_pattern(R"((\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})_Rava(\.1)?\.log)");
+
+	std::error_code error;
+	std::map<std::string, std::vector<std::filesystem::path>, std::greater<>> starts;  // the newest is the first
+	for (const auto& file : std::filesystem::directory_iterator(LOGS_DIR, error)) {
+		const std::u8string fileName = file.path().filename().u8string();
+		const std::string name(fileName.begin(), fileName.end());
+		std::smatch match;
+		if (file.is_regular_file(error) && std::regex_match(name, match, s_pattern)) {
+			starts[match[1]].push_back(file.path());
+		}
+	}
+
+	size_t count = 0;
+	for (const auto& [start, files] : starts) {
+		if (++count <= MAX_STARTS) {
+			continue;
+		}
+		for (const auto& file : files) {
+			std::filesystem::remove(file, error);  // fails when another program still uses it, then the next start deletes it
+		}
+	}
 }
 
 void Log::KeepMessage(const spdlog::details::log_msg& message) {
@@ -65,7 +107,7 @@ void Log::ShowMessageBox(const spdlog::details::log_msg& message) {
 	if (std::exchange(s_isShown, true)) {
 		return;  // the first one is the cause
 	}
-	const std::string text = fmt::format("{}\n\nThe details are in Rava.log.", message.payload);
+	const std::string text = fmt::format("{}\n\nThe details are in {}.", message.payload, s_filePath);
 	MessageBoxA(nullptr, text.c_str(), "Rava Engine", MB_ICONERROR);
 }
 
