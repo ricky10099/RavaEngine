@@ -42,7 +42,6 @@ bool ModelLoader::LoadModel(const u32 instanceCount) {
 	}
 
 	LoadSkeletons();
-	LoadMaterials();
 
 	m_instanceCount = instanceCount;
 	for (m_instanceIndex = 0; m_instanceIndex < m_instanceCount; ++m_instanceIndex) {
@@ -57,23 +56,30 @@ bool ModelLoader::LoadModel(const u32 instanceCount) {
 	return true;
 }
 
-void ModelLoader::LoadMaterials() {
-	u32 numMaterials = static_cast<u32>(m_modelScene->materials.count);
-	materials.resize(numMaterials);
-	// m_materialTextures.resize(numMaterials);
-	for (u32 materialIndex = 0; materialIndex < numMaterials; ++materialIndex) {
-		const ufbx_material* fbxMaterial = m_modelScene->materials[materialIndex];
-		// PrintProperties(fbxMaterial);
+u32 ModelLoader::GetMaterialIndex(const ufbx_material* fbxMaterial) {
+	const u32 materialIndex   = static_cast<u32>(materials.size());
+	const auto [entry, isNew] = m_materialIndices.try_emplace(fbxMaterial, materialIndex);
+	if (!isNew) {
+		return entry->second;
+	}
 
+	materials.emplace_back();
+	if (fbxMaterial) {
 		LoadMaterial(fbxMaterial, UFBX_MATERIAL_PBR_BASE_COLOR, materialIndex);
 		LoadMaterial(fbxMaterial, UFBX_MATERIAL_PBR_ROUGHNESS, materialIndex);
 		LoadMaterial(fbxMaterial, UFBX_MATERIAL_PBR_METALNESS, materialIndex);
 		LoadMaterial(fbxMaterial, UFBX_MATERIAL_PBR_NORMAL_MAP, materialIndex);
 		LoadMaterial(fbxMaterial, UFBX_MATERIAL_PBR_EMISSION_COLOR, materialIndex);
 		LoadMaterial(fbxMaterial, UFBX_MATERIAL_PBR_EMISSION_FACTOR, materialIndex);
-
-		m_materialNameToIndex[fbxMaterial->name.data] = materialIndex;
+		materials[materialIndex].name = fbxMaterial->name.data;
+	} else {
+		materials[materialIndex].name                  = "Default";
+		materials[materialIndex].pbrMaterial.roughness = 1.0f;  // the file has none, so white and not shiny
 	}
+	Material& material          = materials[materialIndex];
+	material.materialDescriptor = std::make_shared<Vulkan::MaterialDescriptor>(material, material.materialTextures);
+	ENGINE_TRACE("Material loaded (ufbx): {0}, {1}", materialIndex, material.name);
+	return materialIndex;
 }
 
 void ModelLoader::LoadMaterial(const ufbx_material* fbxMaterial, ufbx_material_pbr_map materialProperty, int materialIndex) {
@@ -179,11 +185,8 @@ std::shared_ptr<Texture> Rava::ModelLoader::LoadTexture(ufbx_material_map const&
 	auto createTexture = [&](ufbx_string const& str) {
 		std::string filepath(str.data);
 		if (FileExists(filepath) && !IsDirectory(filepath)) {
-			texture = std::make_shared<Texture>();
-			if (texture->Init(filepath, useSRGB)) {
-				// m_textures.push_back(texture);
-				return true;
-			}
+			texture = Texture::Load(filepath, useSRGB);
+			return texture != nullptr;
 		}
 		return false;
 	};
@@ -202,9 +205,8 @@ std::shared_ptr<Texture> Rava::ModelLoader::LoadTexture(ufbx_material_map const&
 		textureName             = textureName.substr(textureName.find_last_of("\\") + 1);
 		// m_filePath;
 		std::string texturepath(GetPathWithoutFileName(m_filePath) + textureName);
-		texture = std::make_shared<Texture>();
-		if (texture->Init(texturepath, useSRGB)) {
-			// m_textures.push_back(texture);
+		texture = Texture::Load(texturepath, useSRGB);
+		if (texture) {
 			return texture;
 		}
 	}
@@ -240,7 +242,9 @@ void ModelLoader::LoadNode(const ufbx_node* fbxNode) {
 				const bool hasMaterial           = partIndex < fbxNode->materials.count;
 				const ufbx_material* fbxMaterial = hasMaterial ? fbxNode->materials[partIndex] : nullptr;
 				LoadMesh(fbxNode, partIndex, fbxMaterial, mesh);
-				AssignMaterial(mesh, fbxMaterial ? static_cast<int>(m_materialNameToIndex[fbxMaterial->name.data]) : -1);
+				if (mesh.indexCount > 0) {  // a material that no triangle uses is not a slot
+					mesh.materialIndex = GetMaterialIndex(fbxMaterial);
+				}
 			}
 		}
 	}
@@ -430,27 +434,6 @@ void ModelLoader::LoadMesh(
 	mesh.vertexCount = static_cast<u32>(vertexCount);
 	mesh.indexCount  = meshAllVertices;
 #pragma endregion
-}
-
-void ModelLoader::AssignMaterial(Mesh& mesh, const int materialIndex) {
-	// material
-	{
-		Material& material = mesh.material;
-
-		// material
-		if (materialIndex == -1) {
-			material.pbrMaterial.roughness = 1.0f;  // the file has none, so white and not shiny
-		} else if (static_cast<size_t>(materialIndex) < materials.size()) {
-			material = materials[materialIndex];
-			// material.materialTextures = m_materialTextures[materialIndex];
-		} else {
-			ENGINE_ERROR("AssignMaterial: materialIndex must be less than materials.size()");
-		}
-
-		// create material descriptor
-		material.materialDescriptor = std::make_shared<Vulkan::MaterialDescriptor>(mesh.material, mesh.material.materialTextures);
-	}
-	ENGINE_TRACE("Material assigned (ufbx): material index {0}", materialIndex);
 }
 
 void ModelLoader::CalculateTangents() {

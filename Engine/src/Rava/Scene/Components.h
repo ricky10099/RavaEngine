@@ -78,7 +78,6 @@ struct Model {
 	Unique<ModelPose> pose;   // the bones of this entity, nullptr when the model has none
 	std::string filePath;
 	Transform offset{glm::vec3(0.0f)};
-	glm::vec4 color{1.0f};  // of this entity, multiplied with the material. An alpha below 1 is transparent
 	bool enable = true;
 
 	Model() = delete;
@@ -91,6 +90,19 @@ struct Model {
 	void SetOffsetPosition(const glm::vec3& pos) { offset.position = pos; }
 	void SetOffsetRotation(const glm::vec3& rot) { offset.rotation = rot; }
 	void SetOffsetScale(const glm::vec3& scale) { offset.scale = scale; }
+};
+
+// Changes how the model of this entity looks. The other entities with the same model file stay as they are.
+struct Material {
+	// One for each material of the model file, in the order of MeshModel::GetMaterials(), and at least one.
+	std::vector<MaterialSlot> slots;
+
+	Material(Entity& entity) { AddMissingSlots(entity); }
+	// only move it, as the Canvas
+	Material(Material&&) noexcept            = default;
+	Material& operator=(Material&&) noexcept = default;
+	void AddMissingSlots(Entity& entity);  // for another model, which can have more materials
+	void SetColor(const glm::vec4& color);  // of every slot
 };
 
 struct Animation {

@@ -53,6 +53,18 @@ glm::mat4 GetParentMatrix(const entt::registry& registry, entt::entity entity) {
 	return matrix * RemoveScale(model->offset.GetTransform() * bone->globalTransform);
 }
 
+void Material::AddMissingSlots(Entity& entity) {
+	const auto* model  = entity.HasComponent<Model>() ? entity.GetComponent<Model>()->model.get() : nullptr;
+	const size_t count = model ? model->GetMaterials().size() : 0;
+	slots.resize(std::max({slots.size(), count, size_t{1}}));
+}
+
+void Material::SetColor(const glm::vec4& color) {
+	for (MaterialSlot& slot : slots) {
+		slot.color = color;
+	}
+}
+
 const Bone* Model::FindBone(const std::string& name) const {
 	if (!HasSkeleton()) {
 		return nullptr;

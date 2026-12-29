@@ -4,6 +4,7 @@
 #include "Rava/Scene/Scene.h"
 #include "Rava/Scene/Camera.h"
 #include "AssetsPanel.h"
+#include "Rava/Resources/MaterialSlot.h"
 
 namespace Rava {
 class Engine;
@@ -147,6 +148,18 @@ class Editor : public EngineLayer {
 	void SetPlaying(EditorState state);
 	static void DrawBoneCombo(Entity& entity);
 	void DrawRigidBody(Shared<Entity> entity);
+	static void DrawMaterial(Shared<Entity> entity);
+	static void DrawMaterialSlot(MaterialSlot& slot, const Material& modelMaterial);
+	// value is for the materials that can also have a number instead of a picture
+	static void DrawMaterialPicture(
+		const char* label,
+		MaterialSlot& slot,
+		Material::TextureIndices index,
+		const Material& modelMaterial,
+		std::optional<float>* value = nullptr,
+		float modelValue            = 0.0f
+	);
+	static void DrawMaterialValue(std::optional<float>& value, float modelValue, bool hasModelPicture);
 	void DrawCanvas(Shared<Entity> entity);
 	static void DrawAudioSource(Shared<Entity> entity);
 	void DrawElementList(std::vector<Unique<UIElement>>& elements);

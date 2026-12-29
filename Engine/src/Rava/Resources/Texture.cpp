@@ -5,6 +5,7 @@
 #include <stb/stb_image.h>
 
 #include "Rava/Vulkan/VKUtils.h"
+#include "Rava/Resources/FileCache.h"
 #include "Rava/Resources/Texture.h"
 
 namespace Rava {
@@ -48,6 +49,16 @@ bool Texture::Init(const u32 width, const u32 height, bool sRGB, const void* dat
 }
 
 // create texture from file on disk
+Shared<Texture> Texture::Load(const std::string& filePath, bool sRGB) {
+	static std::array<FileCache<Texture>, 2> s_loadedTextures;  // the second one is for sRGB
+
+	const std::string path = ToRelativePath(filePath);  // a model file can have the full path of the same picture
+	return s_loadedTextures[sRGB].Get(path, [&]() -> Shared<Texture> {
+		auto texture = std::make_shared<Texture>();
+		return texture->Init(path, sRGB) ? texture : nullptr;
+	});
+}
+
 bool Texture::Init(const std::string& fileName, bool sRGB, bool flip) {
 	bool ok = false;
 	stbi_set_flip_vertically_on_load(flip);

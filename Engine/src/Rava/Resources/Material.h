@@ -61,6 +61,10 @@ class Material {
    public:
 	using MaterialTextures = std::array<std::shared_ptr<Texture>, Material::NUM_TEXTURES>;
 
+	// The pictures of colors are sRGB, the values of the others are used as they are.
+	static constexpr bool IsSRGB(TextureIndices index) { return index == DIFFUSE_MAP_INDEX || index == EMISSIVE_MAP_INDEX; }
+
+	std::string name;
 	std::shared_ptr<Vulkan::Buffer> materialBuffer;
 	PBRMaterial pbrMaterial;
 	std::shared_ptr<Vulkan::MaterialDescriptor> materialDescriptor;

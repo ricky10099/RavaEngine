@@ -11,6 +11,9 @@ class Texture {
 	Texture(u32 id, int internalFormat, int dataFormat, int type);
 	~Texture();
 
+	// The same picture is loaded only once while something uses it. nullptr when it could not be loaded.
+	static Shared<Texture> Load(const std::string& filePath, bool sRGB);
+
 	bool Init(const u32 width, const u32 height, bool sRGB, const void* data, int minFilter, int magFilter);
 	bool Init(const std::string& fileName, bool sRGB, bool flip = true);
 	bool Init(const unsigned char* data, int length, bool sRGB);

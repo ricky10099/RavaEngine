@@ -6,13 +6,6 @@
 #include "Rava/Scene/Components.h"
 
 namespace Vulkan {
-struct EntityPushConstantData {
-	glm::mat4 modelMatrix{1.f};
-	glm::mat3x4 normalMatrix{1.f};  // a mat3 in the shader, where each column takes the space of a vec4
-	glm::vec4 color{1.f};
-};
-static_assert(sizeof(EntityPushConstantData) <= 128, "Not every GPU has more space for push constants");
-
 ModelAnimationSystem::ModelAnimationSystem(
 	VkRenderPass renderPass, VkRenderPass shadowRenderPass, std::vector<VkDescriptorSetLayout>& globalSetLayout
 ) {
@@ -29,7 +22,7 @@ void ModelAnimationSystem::CreatePipelineLayout(std::vector<VkDescriptorSetLayou
 	VkPushConstantRange pushConstantRange{};
 	pushConstantRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
 	pushConstantRange.offset     = 0;
-	pushConstantRange.size       = sizeof(EntityPushConstantData);
+	pushConstantRange.size       = sizeof(Rava::EntityPushConstantData);
 
 	VkPipelineLayoutCreateInfo pipelineLayoutInfo{};
 	pipelineLayoutInfo.sType                  = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
@@ -79,23 +72,17 @@ void ModelAnimationSystem::DrawModels(FrameInfo& frameInfo, entt::registry& regi
 		if (!mesh.HasSkeleton()) {
 			continue;
 		}
-		EntityPushConstantData push{};
+		Rava::EntityPushConstantData push{};
 		push.modelMatrix  = Rava::Component::GetWorldMatrix(registry, entity) * mesh.offset.GetTransform();
 		push.normalMatrix = glm::mat3x4(glm::transpose(glm::inverse(glm::mat3(push.modelMatrix))));
-		push.color        = mesh.color;
 
-		vkCmdPushConstants(
-			frameInfo.commandBuffer,
-			m_pipelineLayout,
-			VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
-			0,
-			sizeof(EntityPushConstantData),
-			&push
-		);
-
+		auto* material = registry.try_get<Rava::Component::Material>(entity);
+		auto* slots    = material ? &material->slots : nullptr;
 		mesh.model.get()->Bind(frameInfo.commandBuffer);
 		mesh.pose->Upload(frameInfo.frameIndex);
-		mesh.model.get()->Draw(frameInfo, m_pipelineLayout, mesh.pose->GetDescriptorSet(frameInfo.frameIndex));
+		mesh.model.get()->Draw(
+			frameInfo, m_pipelineLayout, push, slots, mesh.pose->GetDescriptorSet(frameInfo.frameIndex)
+		);
 	}
 }
 }  // namespace Vulkan

@@ -15,7 +15,7 @@ enum class AssetType {
 
 AssetType GetAssetType(const std::string& filePath);  // from its extension
 
-// Shows the folders and files of Assets. Models and sounds can be dragged out of it.
+// Shows the folders and files of Assets. Models, sounds and pictures can be dragged out of it.
 class AssetsPanel {
    public:
 	static constexpr auto PAYLOAD = "Asset";  // of a dragged file, its path that ends with 0

@@ -34,7 +34,10 @@ const std::array ASSET_TYPES{
 		AssetType::Sound, IM_COL32(70, 160, 110, 255), "Drag it into the scene, or onto Properties", {".wav", ".mp3", ".flac"}
 	},
 	AssetTypeInfo{
-		AssetType::Picture, IM_COL32(150, 100, 180, 255), "", {".png", ".jpg", ".jpeg", ".bmp", ".tga"}
+		AssetType::Picture,
+		IM_COL32(150, 100, 180, 255),
+		"Drag it onto the Material in Properties",
+		{".png", ".jpg", ".jpeg", ".bmp", ".tga"}
 	},
 	AssetTypeInfo{AssetType::Scene, IM_COL32(210, 130, 60, 255), "Double-click to load the scene", {".json"}},
 	AssetTypeInfo{AssetType::Other, IM_COL32(90, 95, 100, 255), "", {}},
@@ -124,7 +127,7 @@ std::string AssetsPanel::Draw(VkSampler sampler) {
 		if (DrawTile(file.name, file.path)) {
 			openedFile = file.path;
 		}
-		const bool canDrag = file.type == AssetType::Model || file.type == AssetType::Sound;
+		const bool canDrag = file.type != AssetType::Scene && file.type != AssetType::Other;
 		if (canDrag && ImGui::BeginDragDropSource()) {
 			ImGui::SetDragDropPayload(PAYLOAD, file.path.c_str(), file.path.size() + 1);
 			ImGui::TextUnformatted(file.name.c_str());

@@ -2,7 +2,7 @@
 
 #include "Rava/Vulkan/VKUtils.h"
 #include "Rava/Vulkan/Buffer.h"
-#include "Rava/Resources/Material.h"
+#include "Rava/Resources/MaterialSlot.h"
 
 namespace Rava {
 class ModelLoader;
@@ -31,10 +31,15 @@ struct Mesh {
 	u32 indexCount;
 	u32 vertexCount;
 	u32 instanceCount;
-	Material material;
+	u32 materialIndex;
 };
 
-
+struct EntityPushConstantData {
+	glm::mat4 modelMatrix{1.f};
+	glm::mat3x4 normalMatrix{1.f};  // a mat3 in the shader, where each column takes the space of a vec4
+	glm::vec4 color{1.f};
+};
+static_assert(sizeof(EntityPushConstantData) <= 128, "Not every GPU has more space for push constants");
 
 // struct Node {
 //	glm::mat4 transform;
@@ -61,9 +66,14 @@ class MeshModel {
 	static Shared<MeshModel> Load(const std::string& filePath);  // nullptr when the file could not be loaded
 
 	void Bind(VkCommandBuffer commandBuffer);
+	// slots: from the Material component of the entity, nullptr when it has none. Its colors are written to push.
 	// poseDescriptorSet: from the ModelPose of the entity, when the bones move the vertices.
 	void Draw(
-		const FrameInfo& frameInfo, const VkPipelineLayout& pipelineLayout, VkDescriptorSet poseDescriptorSet = VK_NULL_HANDLE
+		const FrameInfo& frameInfo,
+		const VkPipelineLayout& pipelineLayout,
+		EntityPushConstantData push,
+		std::vector<MaterialSlot>* slots,
+		VkDescriptorSet poseDescriptorSet = VK_NULL_HANDLE
 	);
 	void DrawMesh(const VkCommandBuffer& commandBuffer, const Mesh& mesh) const;
 
@@ -71,6 +81,7 @@ class MeshModel {
 	// Both are in the space of the model. With a skeleton its bones move the vertices, as they are drawn.
 	std::optional<float> Raycast(const glm::vec3& start, const glm::vec3& end, const Skeleton* skeleton = nullptr) const;
 
+	const std::vector<Material>& GetMaterials() const { return m_materials; }
 	Bounds GetBounds() const;
 	float GetWidth() const;
 	const std::vector<Vertex> GetVertices() { return m_vertices; }
@@ -81,6 +92,7 @@ class MeshModel {
 
    private:
 	std::vector<Mesh> m_meshes{};
+	std::vector<Material> m_materials;
 	// std::vector<Node> m_nodes{};
 	std::map<std::string, i32> nodeMap;
 	std::vector<Vertex> m_vertices;
@@ -102,7 +114,10 @@ class MeshModel {
 	void CreateIndexBuffers(const std::vector<u32>& indices);
 
 	void BindDescriptors(
-		const FrameInfo& frameInfo, const VkPipelineLayout& pipelineLayout, Mesh& mesh, VkDescriptorSet poseDescriptorSet
+		const FrameInfo& frameInfo,
+		const VkPipelineLayout& pipelineLayout,
+		const Material& material,
+		VkDescriptorSet poseDescriptorSet
 	);
 	// void PushConstantsPbr(const FrameInfo& frameInfo, const VkPipelineLayout& pipelineLayout, const Mesh& mesh);
 

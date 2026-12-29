@@ -105,6 +105,10 @@ bool Entity::SetParent(Entity* parent, const std::string& bone) {
 	return true;
 }
 
+Component::Material* Entity::AddMaterial() {
+	return AddComponent<Component::Material>(*this);
+}
+
 void Entity::DetachParent() {
 	const glm::mat4 matrix = GetWorldMatrix();
 	if (m_scene->GetRegistry().remove<Component::Parent>(m_entity) > 0) {

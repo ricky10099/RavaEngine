@@ -46,8 +46,14 @@ int GetLevelIndex(const LogMessage& message) {
 	return std::clamp(static_cast<int>(message.level) - static_cast<int>(spdlog::level::info), 0, 2);
 }
 
-// The path of the file of the Assets panel that is dropped on this area of the current window.
-std::optional<std::string> GetDroppedAsset(const ImRect& area) {
+// The path of the file of the Assets panel that is dropped on this area of the current window. Other types are ignored.
+std::optional<std::string> GetDroppedAsset(const ImRect& area, std::initializer_list<AssetType> types) {
+	const ImGuiPayload* dragged = ImGui::GetDragDropPayload();
+	if (!dragged || !dragged->IsDataType(AssetsPanel::PAYLOAD)
+		|| !std::ranges::contains(types, GetAssetType(static_cast<const char*>(dragged->Data)))) {
+		return std::nullopt;
+	}
+
 	std::optional<std::string> filePath;
 	if (ImGui::BeginDragDropTargetCustom(area, ImGui::GetID("Dropped Asset"))) {
 		if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(AssetsPanel::PAYLOAD)) {
@@ -354,7 +360,6 @@ bool Editor::SetAsset(Entity& entity, const std::string& filePath) {
 			if (entity.HasComponent<Component::Model>()) {
 				auto* current = entity.GetComponent<Component::Model>();
 				model.offset  = current->offset;
-				model.color   = current->color;
 				model.enable  = current->enable;
 				*current      = std::move(model);
 			} else {
@@ -376,6 +381,18 @@ bool Editor::SetAsset(Entity& entity, const std::string& filePath) {
 			} else {
 				entity.AddComponent<Component::AudioSource>(std::move(source));
 			}
+			break;
+		}
+		case AssetType::Picture: {
+			constexpr auto DIFFUSE = Material::DIFFUSE_MAP_INDEX;
+			const auto texture     = Texture::Load(filePath, Material::IsSRGB(DIFFUSE));
+			isLoaded               = texture != nullptr;
+			if (!isLoaded) {
+				break;
+			}
+			const bool hasMaterial = entity.HasComponent<Component::Material>();
+			auto* material         = hasMaterial ? entity.GetComponent<Component::Material>() : entity.AddMaterial();
+			material->slots.front().SetPicture(DIFFUSE, filePath);
 			break;
 		}
 		default:
@@ -515,7 +532,7 @@ void Editor::DrawViewport() {
 		}
 		if (m_state != EditorState::Run) {  // the mouse belongs to the game there
 			const ImRect area(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-			if (const auto filePath = GetDroppedAsset(area)) {
+			if (const auto filePath = GetDroppedAsset(area, {AssetType::Model, AssetType::Sound})) {
 				CreateEntityFromAsset(
 					m_engine.GetCurrentScene(), *filePath, GetDropPosition({position.x, position.y}, size)
 				);
@@ -975,7 +992,12 @@ void Editor::DrawProperties() {
 	ImGui::Begin(m_propertiesWindow.name, &m_propertiesWindow.isOpen);
 	if (m_selectedEntity) {
 		DrawComponents(m_selectedEntity);
-		if (const auto filePath = GetDroppedAsset(ImGui::GetCurrentWindow()->InnerRect)) {
+		const ImRect& area = ImGui::GetCurrentWindow()->InnerRect;
+		auto filePath      = GetDroppedAsset(area, {AssetType::Model, AssetType::Sound});
+		if (!filePath && m_selectedEntity->HasComponent<Component::Model>()) {
+			filePath = GetDroppedAsset(area, {AssetType::Picture});
+		}
+		if (filePath) {
 			SetAsset(*m_selectedEntity, *filePath);
 		}
 	}
@@ -1011,7 +1033,8 @@ void Editor::DrawSceneHierarchy(Scene* scene) {
 		}
 		ImGui::EndDragDropTarget();
 	}
-	if (const auto filePath = GetDroppedAsset(ImGui::GetCurrentWindow()->InnerRect)) {
+	if (const auto filePath =
+			GetDroppedAsset(ImGui::GetCurrentWindow()->InnerRect, {AssetType::Model, AssetType::Sound})) {
 		change = [this, scene, filePath] { CreateEntityFromAsset(scene, *filePath, glm::vec3(0.0f)); };
 	}
 
@@ -1657,6 +1680,10 @@ void Editor::DrawComponents(Shared<Entity> entity) {
 		DisplayAddComponentEntry<Component::DirectionalLight>("Directional Light");
 		DisplayAddComponentEntry<Component::Canvas>("Canvas");
 		DisplayAddComponentFromFile<Component::Model>("Model");
+		if (!entity->HasComponent<Component::Material>()
+			&& ImGui::MenuItem("Material", nullptr, false, entity->HasComponent<Component::Model>())) {
+			entity->AddMaterial();
+		}
 		DisplayAddComponentFromFile<Component::Animation>("Animation");
 		DisplayAddComponentFromFile<Component::AudioSource>("Audio Source");
 		if (!entity->HasComponent<Component::RigidBody>() && ImGui::MenuItem("Rigid Body")) {
@@ -1772,13 +1799,13 @@ void Editor::DrawComponents(Shared<Entity> entity) {
 		DrawVec3Control("Offset Position", component->offset.position, 0.0f, 110.0f);
 		DrawRotationControl("Offset Rotation", component->offset.rotation, 110.0f);
 		DrawVec3Control("Offset Scale", component->offset.scale, 1.0f);
-		ImGui::ColorEdit4("Color", glm::value_ptr(component->color));
-		ImGui::SetItemTooltip("Only for this entity, multiplied with the colors of the model. White does not change them");
 		ImGui::BeginDisabled(true);
 		bool hasSkeleton = component->HasSkeleton();
 		ImGui::Checkbox("Has skeleton", &hasSkeleton);
 		ImGui::EndDisabled();
 	});
+
+	DrawMaterial(entity);
 
 	DrawComponent<Component::Animation>("Animation", entity, [](auto& component) {
 		if (component->animationList && component->animationList->Size() > 0) {
@@ -2063,6 +2090,108 @@ bool Editor::DrawElement(UIElement& element) {
 	}
 
 	return !ImGui::Button("Remove");
+}
+
+void Editor::DrawMaterial(Shared<Entity> entity) {
+	DrawComponent<Component::Material>("Material", entity, [&entity](auto& component) {
+		const auto* model = entity->HasComponent<Component::Model>() ? entity->GetComponent<Component::Model>()->model.get()
+																	 : nullptr;
+		if (!model) {
+			ImGui::TextDisabled("There is no model");
+			return;
+		}
+
+		component->AddMissingSlots(*entity);  // the model can be another one than when the component was added
+		const auto& modelMaterials = model->GetMaterials();
+		for (size_t i = 0; i < modelMaterials.size(); ++i) {
+			ImGui::PushID(static_cast<int>(i));
+			if (ImGui::TreeNodeEx(
+					"Slot", ImGuiTreeNodeFlags_DefaultOpen, "%d: %s", static_cast<int>(i), modelMaterials[i].name.c_str()
+				)) {
+				DrawMaterialSlot(component->slots[i], modelMaterials[i]);
+				ImGui::TreePop();
+			}
+			ImGui::PopID();
+		}
+	});
+}
+
+void Editor::DrawMaterialSlot(MaterialSlot& slot, const Material& modelMaterial) {
+	ImGui::ColorEdit4("Color", glm::value_ptr(slot.color));
+	ImGui::SetItemTooltip("Multiplied with the colors of the material. White does not change them");
+
+	const auto& modelValues = modelMaterial.pbrMaterial;
+	DrawMaterialPicture("Diffuse", slot, Material::DIFFUSE_MAP_INDEX, modelMaterial);
+	DrawMaterialPicture("Normal", slot, Material::NORMAL_MAP_INDEX, modelMaterial);
+	DrawMaterialPicture(
+		"Roughness", slot, Material::ROUGHNESS_MAP_INDEX, modelMaterial, &slot.roughness, modelValues.roughness
+	);
+	DrawMaterialPicture("Metallic", slot, Material::METALLIC_MAP_INDEX, modelMaterial, &slot.metallic, modelValues.metallic);
+	DrawMaterialPicture("Emissive", slot, Material::EMISSIVE_MAP_INDEX, modelMaterial);
+}
+
+void Editor::DrawMaterialPicture(
+	const char* label,
+	MaterialSlot& slot,
+	Material::TextureIndices index,
+	const Material& modelMaterial,
+	std::optional<float>* value,
+	float modelValue
+) {
+	constexpr float LABEL_WIDTH = 85.0f;
+
+	const auto& picture = slot.GetPicture(index);
+	const ImVec2 start  = ImGui::GetCursorScreenPos();
+
+	ImGui::PushID(label);
+	ImGui::AlignTextToFramePadding();
+	ImGui::TextUnformatted(label);
+	ImGui::SameLine();
+	ImGui::SetCursorScreenPos({start.x + LABEL_WIDTH, start.y});
+	if (ImGui::Button("Picture...")) {
+		std::string filePath;
+		if (OpenFileDialog(filePath) && !filePath.empty()) {
+			slot.SetPicture(index, ToRelativePath(filePath));
+		}
+	}
+	ImGui::SetItemTooltip("Or drag one from the Assets window to this line");
+	ImGui::SameLine();
+	const bool hasModelPicture = modelMaterial.materialTextures[index] != nullptr;
+	if (!picture.filePath.empty()) {
+		if (DrawFileName(picture.filePath, picture.texture != nullptr)) {
+			slot.SetPicture(index, "");
+		}
+	} else if (value) {
+		DrawMaterialValue(*value, modelValue, hasModelPicture);
+	} else {
+		ImGui::TextDisabled(hasModelPicture ? "From the model" : "None");
+	}
+
+	// the whole line of the window, without a gap to the next one
+	const ImRect& window = ImGui::GetCurrentWindow()->InnerRect;
+	const float gap      = ImGui::GetStyle().ItemSpacing.y * 0.5f;
+	const ImRect line(window.Min.x, start.y - gap, window.Max.x, start.y + ImGui::GetFrameHeight() + gap);
+	if (const auto filePath = GetDroppedAsset(line, {AssetType::Picture})) {
+		slot.SetPicture(index, *filePath);
+	}
+	ImGui::PopID();
+}
+
+void Editor::DrawMaterialValue(std::optional<float>& value, float modelValue, bool hasModelPicture) {
+	bool isChanged = value.has_value();
+	if (ImGui::Checkbox("##Change", &isChanged)) {
+		value = isChanged ? std::optional(modelValue) : std::nullopt;
+	}
+	ImGui::SetItemTooltip("Use this value instead of the one of the model");
+	ImGui::SameLine();
+	ImGui::BeginDisabled(!value);
+	ImGui::SetNextItemWidth(-1.0f);
+	float shownValue   = value.value_or(modelValue);
+	const char* format = !value && hasModelPicture ? "From the model" : "%.2f";
+	if (ImGui::SliderFloat("##Value", &shownValue, 0.0f, 1.0f, format, ImGuiSliderFlags_AlwaysClamp)) {
+		value = shownValue;
+	}
+	ImGui::EndDisabled();
 }
 
 void Editor::DrawImageFile(UIImage& image) {

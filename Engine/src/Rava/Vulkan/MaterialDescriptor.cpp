@@ -18,6 +18,8 @@ MaterialDescriptor::MaterialDescriptor(Rava::Material& material, Rava::Material:
 		VKContext->properties.limits.minUniformBufferOffsetAlignment
 	);
 	material.materialBuffer->Map();
+	material.materialBuffer->WriteToBuffer(&material.pbrMaterial);
+	material.materialBuffer->Flush();
 
 	// textures
 	std::shared_ptr<Rava::Texture> diffuseMap;

@@ -9,6 +9,7 @@ namespace Component {
 struct Name;
 struct Transform;
 struct RigidBody;
+struct Material;
 }  // namespace Component
 
 //class Scene;
@@ -83,6 +84,8 @@ class Entity {
 		return AddComponent<Component::RigidBody>(*this, std::forward<Args>(args)...);
 	}
 
+	// Add the Model first, because it gets a slot for each material of it.
+	Component::Material* AddMaterial();
 
 	template <typename T>
 	T* GetComponent() {

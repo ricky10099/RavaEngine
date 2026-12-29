@@ -47,9 +47,10 @@ MeshModel::MeshModel(const ModelLoader& loader) {
 	CopyMeshes(loader.meshes);
 	CreateVertexBuffers(loader.vertices);
 	CreateIndexBuffers(loader.indices);
-	m_skeleton = loader.skeleton;
-	m_vertices = loader.vertices;
-	m_indices  = loader.indices;
+	m_skeleton  = loader.skeleton;
+	m_vertices  = loader.vertices;
+	m_indices   = loader.indices;
+	m_materials = loader.materials;
 }
 
 MeshModel::~MeshModel() {
@@ -130,10 +131,33 @@ void MeshModel::Bind(VkCommandBuffer commandBuffer) {
 }
 
 void MeshModel::Draw(
-	const FrameInfo& frameInfo, const VkPipelineLayout& pipelineLayout, VkDescriptorSet poseDescriptorSet
+	const FrameInfo& frameInfo,
+	const VkPipelineLayout& pipelineLayout,
+	EntityPushConstantData push,
+	std::vector<MaterialSlot>* slots,
+	VkDescriptorSet poseDescriptorSet
 ) {
 	for (auto& mesh : m_meshes) {
-		BindDescriptors(frameInfo, pipelineLayout, mesh, poseDescriptorSet);
+		if (mesh.indexCount == 0) {
+			continue;
+		}
+		const Material* material = &m_materials[mesh.materialIndex];
+		push.color               = glm::vec4(1.0f);
+		if (slots && mesh.materialIndex < slots->size()) {
+			MaterialSlot& slot = (*slots)[mesh.materialIndex];
+			material           = &slot.GetMaterial(*material, frameInfo.frameIndex);
+			push.color         = slot.color;
+		}
+
+		vkCmdPushConstants(
+			frameInfo.commandBuffer,
+			pipelineLayout,
+			VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+			0,
+			sizeof(EntityPushConstantData),
+			&push
+		);
+		BindDescriptors(frameInfo, pipelineLayout, *material, poseDescriptorSet);
 		DrawMesh(frameInfo.commandBuffer, mesh);
 	}
 }
@@ -147,12 +171,12 @@ void MeshModel::DrawMesh(const VkCommandBuffer& commandBuffer, const Mesh& mesh)
 }
 
 void MeshModel::BindDescriptors(
-	const FrameInfo& frameInfo, const VkPipelineLayout& pipelineLayout, Mesh& mesh, VkDescriptorSet poseDescriptorSet
+	const FrameInfo& frameInfo,
+	const VkPipelineLayout& pipelineLayout,
+	const Material& material,
+	VkDescriptorSet poseDescriptorSet
 ) {
-	mesh.material.materialBuffer->WriteToBuffer(&mesh.material.pbrMaterial);
-	mesh.material.materialBuffer->Flush();
-
-	const VkDescriptorSet& materialDescriptorSet = mesh.material.materialDescriptor->GetDescriptorSet();
+	const VkDescriptorSet& materialDescriptorSet = material.materialDescriptor->GetDescriptorSet();
 
 	std::vector<VkDescriptorSet> descriptorSets = {frameInfo.globalDescriptorSet, materialDescriptorSet};
 	if (poseDescriptorSet != VK_NULL_HANDLE) {

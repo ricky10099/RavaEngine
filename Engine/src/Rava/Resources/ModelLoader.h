@@ -34,7 +34,7 @@ class ModelLoader {
 	std::string m_filePath;
 	std::string m_path;
 	ufbx_scene* m_modelScene = nullptr;
-	std::unordered_map<std::string, u32> m_materialNameToIndex;
+	std::unordered_map<const ufbx_material*, u32> m_materialIndices;  // in materials
 
 	u32 m_instanceCount = 1;
 	u32 m_instanceIndex = 0;
@@ -42,12 +42,11 @@ class ModelLoader {
 	bool m_fbxNoTangents = false;
 
    private:
-	void LoadMaterials();
+	u32 GetMaterialIndex(const ufbx_material* fbxMaterial);  // loads it the first time. nullptr is for no material
 	void LoadMaterial(const ufbx_material* fbxMaterial, ufbx_material_pbr_map materialProperty, int materialIndex);
 	std::shared_ptr<Texture> LoadTexture(ufbx_material_map const& materialMap, bool useSRGB);
 	void LoadNode(const ufbx_node* fbxNode);
 	void LoadMesh(const ufbx_node* fbxNode, const u32 partIndex, const ufbx_material* fbxMaterial, Mesh& mesh);
-	void AssignMaterial(Mesh& submesh, int const materialIndex);  // -1 is for no material
 
 	void CalculateTangentsFromIndexBuffer(const std::vector<u32>& indices);
 	void CalculateTangents();

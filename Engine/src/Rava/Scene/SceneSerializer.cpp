@@ -27,6 +27,14 @@ const std::vector<std::pair<PhysicsSystem::ColliderType, std::string>> COLLIDER_
 	{PhysicsSystem::ColliderType::TriangleMesh, "TriangleMesh"},
 };
 
+constexpr std::array<std::pair<Material::TextureIndices, const char*>, 5> PICTURE_NAMES{
+	{{Material::DIFFUSE_MAP_INDEX, "diffusePicture"},
+	 {Material::NORMAL_MAP_INDEX, "normalPicture"},
+	 {Material::ROUGHNESS_MAP_INDEX, "roughnessPicture"},
+	 {Material::METALLIC_MAP_INDEX, "metallicPicture"},
+	 {Material::EMISSIVE_MAP_INDEX, "emissivePicture"}}
+};
+
 constexpr const char* SCREEN_SPACE = "Screen";
 constexpr const char* WORLD_SPACE  = "World";
 
@@ -57,7 +65,29 @@ Json ToJson(const Component::Model& model) {
 	json["file"]   = model.filePath;
 	json["enable"] = model.enable;
 	json["offset"] = ToJson(model.offset);
-	json["color"]  = ToJson(model.color);
+	return json;
+}
+
+// only what is changed, the rest comes from the model file
+Json ToJson(const Component::Material& material) {
+	Json json;
+	json["slots"] = Json::array();
+	for (const MaterialSlot& slot : material.slots) {
+		Json slotJson;
+		slotJson["color"] = ToJson(slot.color);
+		if (slot.roughness) {
+			slotJson["roughness"] = *slot.roughness;
+		}
+		if (slot.metallic) {
+			slotJson["metallic"] = *slot.metallic;
+		}
+		for (auto& [index, name] : PICTURE_NAMES) {
+			if (const auto& picture = slot.GetPicture(index); !picture.filePath.empty()) {
+				slotJson[name] = picture.filePath;
+			}
+		}
+		json["slots"].push_back(std::move(slotJson));
+	}
 	return json;
 }
 
@@ -266,7 +296,36 @@ void LoadModel(const Json& json, Entity& entity) {
 	auto* model = entity.AddComponent<Component::Model>(json.at("file").get<std::string>());
 	Read(json, "enable", model->enable);
 	Read(json, "offset", model->offset);
-	Read(json, "color", model->color);
+
+	// it was here before there was a Material component
+	glm::vec4 color{1.0f};
+	Read(json, "color", color);
+	if (color != glm::vec4(1.0f)) {
+		entity.AddMaterial()->SetColor(color);
+	}
+}
+
+void LoadMaterial(const Json& json, Entity& entity) {
+	const bool hasMaterial = entity.HasComponent<Component::Material>();
+	auto* material         = hasMaterial ? entity.GetComponent<Component::Material>() : entity.AddMaterial();
+	const Json& slots      = json.at("slots");
+	material->slots.resize(std::max(material->slots.size(), slots.size()));  // the model can have fewer materials than before
+	for (size_t i = 0; i < slots.size(); ++i) {
+		const Json& slotJson = slots.at(i);
+		MaterialSlot& slot   = material->slots[i];
+		Read(slotJson, "color", slot.color);
+		if (slotJson.contains("roughness")) {
+			slot.roughness = slotJson.at("roughness").get<float>();
+		}
+		if (slotJson.contains("metallic")) {
+			slot.metallic = slotJson.at("metallic").get<float>();
+		}
+		for (auto& [index, name] : PICTURE_NAMES) {
+			if (slotJson.contains(name)) {
+				slot.SetPicture(index, slotJson.at(name).get<std::string>());
+			}
+		}
+	}
 }
 
 void LoadAnimation(const Json& json, Entity& entity) {
@@ -487,6 +546,7 @@ const std::vector<ComponentLoader> COMPONENT_LOADERS{
 		 Read(json, "scale", transform->scale);
 	 }},
 	{"Model", LoadModel},
+	{"Material", LoadMaterial},
 	{"Animation", LoadAnimation},
 	{"Camera", LoadCamera},
 	{"PointLight", LoadPointLight},
@@ -585,6 +645,7 @@ std::string SceneSerializer::ToText(Scene& scene) {
 		Json components = Json::object();
 		SaveComponent<Component::Transform>(components, "Transform", *entity);
 		SaveComponent<Component::Model>(components, "Model", *entity);
+		SaveComponent<Component::Material>(components, "Material", *entity);
 		SaveComponent<Component::Animation>(components, "Animation", *entity);
 		SaveComponent<Component::Camera>(components, "Camera", *entity);
 		SaveComponent<Component::PointLight>(components, "PointLight", *entity);
