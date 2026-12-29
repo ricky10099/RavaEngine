@@ -42,6 +42,8 @@ class Engine {
 	void SetGamma(float gamma) { m_gamma = gamma; }
 	float GetExposure() const { return m_exposure; }
 	void SetExposure(float exposure) { m_exposure = exposure; }
+	u32 GetShadowResolution() const { return m_shadowResolution; }
+	void SetShadowResolution(u32 resolution) { m_shadowResolution = resolution; }  // 0 is for no shadows
 	float GetAspectRatio() const { return m_renderer.GetAspectRatio(); }
 	void SetViewportSize(u32 width, u32 height) { m_renderer.SetViewportSize(width, height); }
 	void SetCanvasImageSize(u32 width, u32 height) { m_renderer.SetCanvasImageSize(width, height); }
@@ -81,8 +83,9 @@ class Engine {
 	glm::vec2 m_viewportPosition{0.0f};
 	bool m_isMouseOverViewport = false;
 
-	float m_gamma    = 2.0f;
-	float m_exposure = 1.0f;
+	float m_gamma          = 2.0f;
+	float m_exposure       = 1.0f;
+	u32 m_shadowResolution = 2048;
 
 	Timestep m_timestep{0ms};
 	std::chrono::steady_clock::time_point m_timeLastFrame;

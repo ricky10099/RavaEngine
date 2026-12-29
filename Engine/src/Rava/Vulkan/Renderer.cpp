@@ -40,15 +40,17 @@ void Renderer::Init() {
 	RecreateRenderpass();
 	CreateCommandBuffers();
 
-	for (u32 i = 0; i < m_uniformBuffers.size(); i++) {
-		m_uniformBuffers[i] = std::make_unique<Buffer>(
-			sizeof(GlobalUbo),
-			1,  // u32 instanceCount
-			VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
-			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
-			VKContext->properties.limits.minUniformBufferOffsetAlignment
-		);
-		m_uniformBuffers[i]->Map();
+	for (auto uniformBuffers : {&m_uniformBuffers, &m_shadowUniformBuffers}) {
+		for (auto& uniformBuffer : *uniformBuffers) {
+			uniformBuffer = std::make_unique<Buffer>(
+				sizeof(GlobalUbo),
+				1,  // u32 instanceCount
+				VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+				VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
+				VKContext->properties.limits.minUniformBufferOffsetAlignment
+			);
+			uniformBuffer->Map();
+		}
 	}
 
 	// create a global pool for desciptor sets
@@ -65,14 +67,14 @@ void Renderer::Init() {
 	g_DefaultTexture = std::make_shared<Rava::Texture>(true);
 	g_DefaultTexture->Init("Assets/System/Images/Rava.png", Rava::Texture::USE_SRGB);
 
-	Unique<DescriptorSetLayout> globalDescriptorSetLayout =
+	m_globalDescriptorSetLayout =
 		DescriptorSetLayout::Builder()
 			.AddBinding(0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_ALL_GRAPHICS)  // projection, view , lights
-			//.AddBinding(1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT)  // spritesheet
+			.AddBinding(1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT)  // shadow map
 			//.AddBinding(2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT)  // font atlas
 			//.AddBinding(3, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_ALL_GRAPHICS)
 			.Build();
-	m_globalDescriptorSetLayout = globalDescriptorSetLayout->GetDescriptorSetLayout();
+	const VkDescriptorSetLayout globalSetLayout = m_globalDescriptorSetLayout->GetDescriptorSetLayout();
 
 	Unique<DescriptorSetLayout> pbrMaterialDescriptorSetLayout =
 		DescriptorSetLayout::Builder()
@@ -114,35 +116,38 @@ void Renderer::Init() {
 			.AddBinding(0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_SHADER_STAGE_VERTEX_BIT)  // shader data for animation
 			.Build();
 
-	std::vector<VkDescriptorSetLayout> descriptorSetLayoutsDefaultDiffuse = {m_globalDescriptorSetLayout};
-
 	std::vector<VkDescriptorSetLayout> descriptorSetLayoutsPBR = {
-		m_globalDescriptorSetLayout, pbrMaterialDescriptorSetLayout->GetDescriptorSetLayout()
+		globalSetLayout, pbrMaterialDescriptorSetLayout->GetDescriptorSetLayout()
 	};
 	std::vector<VkDescriptorSetLayout> descriptorSetLayoutsAnimation = {
-		m_globalDescriptorSetLayout,
+		globalSetLayout,
 		pbrMaterialDescriptorSetLayout->GetDescriptorSetLayout(),
 		animationDescriptorSetLayout->GetDescriptorSetLayout()
 	};
 
 	for (u32 i = 0; i < MAX_FRAMES_SYNC; i++) {
 		VkDescriptorBufferInfo bufferInfo = m_uniformBuffers[i]->DescriptorInfo();
-		DescriptorWriter(*globalDescriptorSetLayout, *s_descriptorPool)
+		DescriptorWriter(*m_globalDescriptorSetLayout, *s_descriptorPool)
 			.WriteBuffer(0, &bufferInfo)
-			//.WriteImage(1, imageInfo0)
 			//.WriteImage(2, imageInfo1)
 			.Build(m_globalDescriptorSets[i]);
-	}
 
-	m_modelRenderSystem = std::make_unique<ModelRenderSystem>(m_renderPass->Get3DRenderPass(), descriptorSetLayoutsPBR);
-	m_modelAnimationSystem =
-		std::make_unique<ModelAnimationSystem>(m_renderPass->Get3DRenderPass(), descriptorSetLayoutsAnimation);
-	m_lightRenderSystem =
-		std::make_unique<LightRenderSystem>(m_renderPass->Get3DRenderPass(), m_globalDescriptorSetLayout);
-	m_wireframeRenderSystem =
-		std::make_unique<WireframeRenderSystem>(m_renderPass->Get3DRenderPass(), m_globalDescriptorSetLayout);
-	m_gridRenderSystem = std::make_unique<GridRenderSystem>(m_renderPass->Get3DRenderPass(), m_globalDescriptorSetLayout);
-	m_uiRenderSystem   = std::make_unique<UIRenderSystem>(m_renderPass->Get3DRenderPass());
+		// without the shadow map, which cannot be read while it is drawn
+		VkDescriptorBufferInfo shadowBufferInfo = m_shadowUniformBuffers[i]->DescriptorInfo();
+		DescriptorWriter(*m_globalDescriptorSetLayout, *s_descriptorPool)
+			.WriteBuffer(0, &shadowBufferInfo)
+			.Build(m_shadowDescriptorSets[i]);
+	}
+	m_shadowMap = std::make_unique<ShadowMap>();
+
+	const VkRenderPass renderPass       = m_renderPass->Get3DRenderPass();
+	const VkRenderPass shadowRenderPass = m_shadowMap->GetRenderPass();
+	m_modelRenderSystem     = std::make_unique<ModelRenderSystem>(renderPass, shadowRenderPass, descriptorSetLayoutsPBR);
+	m_modelAnimationSystem  = std::make_unique<ModelAnimationSystem>(renderPass, shadowRenderPass, descriptorSetLayoutsAnimation);
+	m_lightRenderSystem     = std::make_unique<LightRenderSystem>(renderPass, globalSetLayout);
+	m_wireframeRenderSystem = std::make_unique<WireframeRenderSystem>(renderPass, globalSetLayout);
+	m_gridRenderSystem      = std::make_unique<GridRenderSystem>(renderPass, globalSetLayout);
+	m_uiRenderSystem        = std::make_unique<UIRenderSystem>(renderPass);
 }
 
 void Renderer::AttachLayer(Rava::EngineLayer* layer) {
@@ -314,11 +319,40 @@ void Renderer::RenderpassEntities(entt::registry& registry, Rava::Camera& curren
 		//	}
 		// }
 		m_lightRenderSystem->Update(m_frameInfo, ubo, registry);
+		if (m_shadowMap->SetResolution(Rava::Engine::s_Instance->GetShadowResolution())) {
+			WriteShadowMapDescriptors();
+		}
+		m_shadowMap->Update(ubo);
 		m_uniformBuffers[m_currentFrameIndex]->WriteToBuffer(&ubo);
 		m_uniformBuffers[m_currentFrameIndex]->Flush();
 
+		RenderShadowMap(registry, ubo);
 		Begin3DRenderPass(/*m_currentCommandBuffer*/);
 		// BeginGUIRenderPass();
+	}
+}
+
+// The vertex shaders of the models are the same, they only get the matrix of the light for the one of the camera.
+void Renderer::RenderShadowMap(entt::registry& registry, const GlobalUbo& ubo) {
+	m_shadowMap->Begin(m_currentCommandBuffer);  // also without shadows, to clear the image that the shader has
+	if (ubo.shadowDistance > 0.0f) {
+		GlobalUbo shadowUbo{};
+		shadowUbo.projection = ubo.lightMatrix;
+		m_shadowUniformBuffers[m_currentFrameIndex]->WriteToBuffer(&shadowUbo);
+		m_shadowUniformBuffers[m_currentFrameIndex]->Flush();
+
+		FrameInfo frameInfo           = m_frameInfo;
+		frameInfo.globalDescriptorSet = m_shadowDescriptorSets[m_currentFrameIndex];
+		m_modelRenderSystem->RenderShadow(frameInfo, registry);
+		m_modelAnimationSystem->RenderShadow(frameInfo, registry);
+	}
+	m_shadowMap->End(m_currentCommandBuffer);
+}
+
+void Renderer::WriteShadowMapDescriptors() {
+	VkDescriptorImageInfo imageInfo = m_shadowMap->GetDescriptorImageInfo();
+	for (auto& descriptorSet : m_globalDescriptorSets) {
+		DescriptorWriter(*m_globalDescriptorSetLayout, *s_descriptorPool).WriteImage(1, &imageInfo).Overwrite(descriptorSet);
 	}
 }
 

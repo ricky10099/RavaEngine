@@ -13,9 +13,12 @@ struct EntityPushConstantData {
 };
 static_assert(sizeof(EntityPushConstantData) <= 128, "Not every GPU has more space for push constants");
 
-ModelRenderSystem::ModelRenderSystem(VkRenderPass renderPass, std::vector<VkDescriptorSetLayout> globalSetLayout) {
+ModelRenderSystem::ModelRenderSystem(
+	VkRenderPass renderPass, VkRenderPass shadowRenderPass, std::vector<VkDescriptorSetLayout> globalSetLayout
+) {
 	CreatePipelineLayout(globalSetLayout);
 	CreatePipeline(renderPass);
+	CreateShadowPipeline(shadowRenderPass);
 }
 
 ModelRenderSystem::~ModelRenderSystem() {
@@ -51,9 +54,25 @@ void ModelRenderSystem::CreatePipeline(VkRenderPass renderPass) {
 	m_pipeline = std::make_unique<Pipeline>("Shaders/Model.vert.spv", "Shaders/Model.frag.spv", pipelineConfig);
 }
 
+void ModelRenderSystem::CreateShadowPipeline(VkRenderPass renderPass) {
+	PipelineConfig pipelineConfig{};
+	Pipeline::ShadowPipelineConfig(pipelineConfig);
+	pipelineConfig.renderPass     = renderPass;
+	pipelineConfig.pipelineLayout = m_pipelineLayout;
+	m_shadowPipeline = std::make_unique<Pipeline>("Shaders/Model.vert.spv", "Shaders/Shadow.frag.spv", pipelineConfig);
+}
+
 void ModelRenderSystem::Render(FrameInfo& frameInfo, entt::registry& registry) {
 	m_pipeline->Bind(frameInfo.commandBuffer);
+	DrawModels(frameInfo, registry);
+}
 
+void ModelRenderSystem::RenderShadow(FrameInfo& frameInfo, entt::registry& registry) {
+	m_shadowPipeline->Bind(frameInfo.commandBuffer);
+	DrawModels(frameInfo, registry);
+}
+
+void ModelRenderSystem::DrawModels(FrameInfo& frameInfo, entt::registry& registry) {
 	auto view2 = registry.view<Rava::Component::Model, Rava::Component::Transform>();
 	for (auto entity : view2) {
 		auto& mesh = view2.get<Rava::Component::Model>(entity);

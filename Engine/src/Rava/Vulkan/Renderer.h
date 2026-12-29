@@ -4,6 +4,7 @@
 #include "Rava/Vulkan/SwapChain.h"
 #include "Rava/Vulkan/RenderPass.h"
 #include "Rava/Vulkan/ViewportImage.h"
+#include "Rava/Vulkan/ShadowMap.h"
 #include "Rava/Vulkan/Descriptor.h"
 #include "Rava/Vulkan/RenderSystem/LightRenderSystem.h"
 #include "Rava/Vulkan/RenderSystem/ModelRenderSystem.h"
@@ -86,6 +87,7 @@ class Renderer {
 	std::shared_ptr<RenderPass> m_renderPass;
 	std::unique_ptr<ViewportImage> m_viewportImage;  // only with a layer
 	std::unique_ptr<ViewportImage> m_canvasImage;
+	std::unique_ptr<ShadowMap> m_shadowMap;
 	std::unique_ptr<ModelRenderSystem> m_modelRenderSystem;
 	std::unique_ptr<ModelAnimationSystem> m_modelAnimationSystem;
 	std::unique_ptr<LightRenderSystem> m_lightRenderSystem;
@@ -97,7 +99,7 @@ class Renderer {
 
 	std::vector<VkCommandBuffer> m_commandBuffers;
 	VkCommandBuffer m_currentCommandBuffer = VK_NULL_HANDLE;
-	VkDescriptorSetLayout m_globalDescriptorSetLayout = VK_NULL_HANDLE;
+	std::unique_ptr<DescriptorSetLayout> m_globalDescriptorSetLayout;
 
 	u32 m_currentImageIndex;
 	int m_currentFrameIndex;
@@ -107,11 +109,16 @@ class Renderer {
 
 	std::vector<VkDescriptorSet> m_globalDescriptorSets{MAX_FRAMES_SYNC};
 	std::vector<std::unique_ptr<Buffer>> m_uniformBuffers{MAX_FRAMES_SYNC};
+	// the same for the shadow map, where the light is the camera
+	std::vector<VkDescriptorSet> m_shadowDescriptorSets{MAX_FRAMES_SYNC};
+	std::vector<std::unique_ptr<Buffer>> m_shadowUniformBuffers{MAX_FRAMES_SYNC};
 
 	Rava::EngineLayer* m_layer = nullptr;
 
 	private:
 	void BeginRenderPass(VkRenderPass renderPass, VkFramebuffer framebuffer, VkExtent2D extent, const glm::vec4& color);
+	void RenderShadowMap(entt::registry& registry, const GlobalUbo& ubo);
+	void WriteShadowMapDescriptors();
 	void CreateCommandBuffers();
 	void FreeCommandBuffers();
 	void RecreateSwapChain();

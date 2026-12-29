@@ -166,6 +166,16 @@ void Pipeline::DefaultPipelineConfig(PipelineConfig& config) {
 	config.bindingDescriptions   = Rava::Vertex::GetBindingDescriptions();
 	config.attributeDescriptions = Rava::Vertex::GetAttributeDescriptions();
 }
+
+void Pipeline::ShadowPipelineConfig(PipelineConfig& config) {
+	DefaultPipelineConfig(config);
+	config.colorBlendInfo.attachmentCount = 0;  // only depth
+
+	// a surface that the light hits from the side would get stripes of its own shadow
+	config.rasterizationInfo.depthBiasEnable         = VK_TRUE;
+	config.rasterizationInfo.depthBiasConstantFactor = 1.0f;
+	config.rasterizationInfo.depthBiasSlopeFactor    = 2.0f;
+}
 //
 //	void Pipeline::EnableAlphaBlending(PipelineConfig& config) {
 //	config.colorBlendAttachment.blendEnable = VK_TRUE;

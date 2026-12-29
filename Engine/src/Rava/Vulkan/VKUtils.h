@@ -54,6 +54,9 @@ struct GlobalUbo {
 	int numPointLights;
 	float gamma;
 	float exposure;
+	float shadowDistance;        // from the camera, 0 without shadows
+	glm::mat4 lightMatrix{1.f};  // from the world to the shadow map
+	float shadowTexelSize;       // in the world
 };
 
 struct FrameInfo {

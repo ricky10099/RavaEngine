@@ -17,6 +17,8 @@ layout (set = 1, binding = 4) uniform sampler2D emissiveMap;
 layout (set = 1, binding = 5) uniform sampler2D roughnessMap;
 layout (set = 1, binding = 6) uniform sampler2D metallicMap;
 
+layout (set = 0, binding = 1) uniform sampler2DShadow shadowMap;
+
 layout (location = 0) out vec4 outColor;
 
 struct PointLight {
@@ -39,6 +41,9 @@ layout(set = 0, binding = 0) uniform GlobalUbo {
     int numLights;
     float gamma;
 	float exposure;
+    float shadowDistance; // from the camera, 0 without shadows
+    mat4 lightMatrix; // from the world to the shadow map
+    float shadowTexelSize; // in the world
 } ubo;
 
 layout (set = 1, binding = 0) uniform MaterialUbo {
@@ -125,6 +130,33 @@ float GeometrySmith(vec3 N, vec3 V, vec3 L, float roughness) {
 
 vec3 FresnelSchlick(float cosTheta, vec3 F0) {
     return F0 + (1.0 - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+}
+
+// How much of the directional light arrives. N is the normal without the normal map.
+float GetLitPercentage(vec3 N, vec3 L) {
+    float distanceToCamera = -(ubo.view * vec4(fragPosition, 1.0)).z;
+    if (ubo.shadowDistance <= 0.0 || distanceToCamera >= ubo.shadowDistance) {
+        return 1.0;
+    }
+
+    // a bit away from the surface, the more the light comes from the side, or it would be in its own shadow
+    float NdotL = clamp(dot(N, L), 0.0, 1.0);
+    vec3 position = fragPosition + N * ubo.shadowTexelSize * 2.0 * sqrt(1.0 - NdotL * NdotL);
+    vec3 shadowPosition = (ubo.lightMatrix * vec4(position, 1.0)).xyz;
+    shadowPosition.xy = shadowPosition.xy * 0.5 + 0.5;
+
+    // the average of the texels around it, for a soft edge
+    vec2 texelSize = 1.0 / vec2(textureSize(shadowMap, 0));
+    float litPercentage = 0.0;
+    for (int x = -1; x <= 1; x++) {
+        for (int y = -1; y <= 1; y++) {
+            litPercentage += textureLod(shadowMap, shadowPosition + vec3(vec2(x, y) * texelSize, 0.0), 0.0);
+        }
+    }
+    litPercentage /= 9.0;
+
+    // no sudden end at the shadow distance
+    return mix(litPercentage, 1.0, smoothstep(ubo.shadowDistance * 0.8, ubo.shadowDistance, distanceToCamera));
 }
 
 float Rand(vec2 co) {
@@ -286,7 +318,7 @@ void main() {
 
         // scale light by NdotL
         float NdotL = max(dot(N, L), 0.0);
-        float litPercentage = 1.0;
+        float litPercentage = GetLitPercentage(normalize(fragNormal), L);
 
         // add to outgoing radiance Lo
         Lo += (kD * fragColor / PI + specular) * radiance * NdotL * litPercentage;  // note that we already multiplied the BRDF by the Fresnel (kS) so we won't multiply by kS again

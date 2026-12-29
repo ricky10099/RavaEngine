@@ -32,6 +32,7 @@ class Pipeline {
 	void Bind(VkCommandBuffer commandBuffer) const;
 
 	static void DefaultPipelineConfig(PipelineConfig& config);
+	static void ShadowPipelineConfig(PipelineConfig& config);  // to a ShadowMap
 	//static void EnableAlphaBlending(PipelineConfig& config);
 
 	private:
