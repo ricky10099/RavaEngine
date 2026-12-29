@@ -3,7 +3,6 @@
 #include "FarmAnimal.h"
 
 class Rabbit;
-class WalkMap;
 
 // Chases the rabbit, and rests a moment after each bite.
 class Wolf : public FarmAnimal {
@@ -16,10 +15,9 @@ class Wolf : public FarmAnimal {
 	virtual void Update() override;
 	virtual void Reset() override;
 
-	void SetTarget(const Shared<Rabbit>& rabbit, WalkMap* walkMap);
+	void SetTarget(const Shared<Rabbit>& rabbit) { m_rabbit = rabbit; }
 
    private:
 	Shared<Rabbit> m_rabbit;
-	WalkMap* m_walkMap = nullptr;
-	float m_restTime   = 0.0f;  // seconds until it chases again
+	float m_restTime = 0.0f;  // seconds until it chases again
 };

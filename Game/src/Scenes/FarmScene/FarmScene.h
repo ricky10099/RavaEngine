@@ -4,7 +4,6 @@
 
 #include "Rava/Scene/Scene.h"
 #include "Rava/Scene/Entity.h"
-#include "WalkMap.h"
 
 class Rabbit;
 class Wolf;
@@ -41,7 +40,6 @@ class FarmScene : public Rava::Scene {
 	Shared<Rava::Entity> m_playCanvas;
 	Shared<Rava::Entity> m_resultCanvas;
 
-	WalkMap m_walkMap;
 	std::mt19937 m_random{std::random_device{}()};
 
 	void StartGame();

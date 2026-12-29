@@ -57,10 +57,10 @@ void FarmScene::Init() {
 		m_cameraOffset = m_camera->GetPosition() - m_rabbit->GetPosition();
 	}
 	if (m_rabbit) {
-		m_walkMap.Build(*this, m_rabbit->GetPosition());
+		m_navigation.Build(*this, m_rabbit->GetPosition());
 	}
 	if (m_wolf) {
-		m_wolf->SetTarget(m_rabbit, &m_walkMap);
+		m_wolf->SetTarget(m_rabbit);
 		m_wolf->onBite = [] { PlaySE(FarmConfig::HURT_SE); };
 	}
 	for (const auto& entity : {m_titleCanvas, m_resultCanvas}) {
@@ -142,10 +142,8 @@ void FarmScene::CreateCarrot() {
 			   });
 	};
 
-	// on the ground, which is half an animal below its middle
 	std::vector<glm::vec3> positions;
-	for (glm::vec3 position : m_walkMap.GetFreePositions()) {
-		position.y = 0.0f;
+	for (const glm::vec3& position : m_navigation.GetFreePositions()) {
 		if (hasSpace(position)) {
 			positions.push_back(position);
 		}
