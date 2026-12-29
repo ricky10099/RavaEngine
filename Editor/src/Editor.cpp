@@ -205,6 +205,17 @@ void Editor::Organize(Scene* scene) {
 	if (ImGui::DragFloat("Exposure", &exposure, 0.1f, 0.0f, 10.0f)) {
 		m_engine.SetExposure(exposure);
 	}
+	const auto getResolutionName = [](u32 resolution) { return resolution == 0 ? "Off" : std::to_string(resolution); };
+	const u32 shadowResolution   = m_engine.GetShadowResolution();
+	if (ImGui::BeginCombo("Shadow Resolution", getResolutionName(shadowResolution).c_str())) {
+		for (u32 resolution : {0, 512, 1024, 2048, 4096}) {
+			if (ImGui::Selectable(getResolutionName(resolution).c_str(), resolution == shadowResolution)) {
+				m_engine.SetShadowResolution(resolution);
+			}
+		}
+		ImGui::EndCombo();
+	}
+	ImGui::SetItemTooltip("Of the directional light. Higher is sharper, but slower");
 	ImGui::Checkbox("Show Collider", &m_engine.overlay.showCollider);
 	ImGui::Checkbox("Show Rigging Bone", &m_engine.overlay.showBone);
 	ImGui::Checkbox("Show Screen Space UI", &m_engine.showUI);
