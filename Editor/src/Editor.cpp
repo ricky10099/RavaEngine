@@ -114,6 +114,7 @@ void Editor::Init(VkRenderPass renderPass, u32 imageCount) {
 
 	SetEditorStyle();
 	SetEditorThemeColors();
+	SaveClosedWindows();
 
 	// Setup Platform/Renderer backends
 	// Initialize imgui for vulkan
@@ -158,6 +159,32 @@ void Editor::Init(VkRenderPass renderPass, u32 imageCount) {
 	// ask about unsaved changes before the window closes
 	glfwSetWindowCloseCallback(m_engine.GetGLFWWindow(), WindowCloseCallback);
 	s_instance = this;
+}
+
+// Keeps the closed windows in imgui.ini, which only has the places of the windows.
+void Editor::SaveClosedWindows() {
+	ImGuiSettingsHandler handler;
+	handler.TypeName   = "Editor";
+	handler.TypeHash   = ImHashStr(handler.TypeName);
+	handler.UserData   = this;
+	handler.ReadOpenFn = [](ImGuiContext*, ImGuiSettingsHandler* handler, const char*) { return handler->UserData; };
+	handler.ReadLineFn = [](ImGuiContext*, ImGuiSettingsHandler*, void* editor, const char* line) {
+		for (EditorWindow* window : static_cast<Editor*>(editor)->m_windows) {
+			if (line == std::format("Closed={}", window->name)) {
+				window->isOpen = false;
+			}
+		}
+	};
+	handler.WriteAllFn = [](ImGuiContext*, ImGuiSettingsHandler* handler, ImGuiTextBuffer* file) {
+		file->append("[Editor][Windows]\n");
+		for (const EditorWindow* window : static_cast<Editor*>(handler->UserData)->m_windows) {
+			if (!window->isOpen) {
+				file->appendf("Closed=%s\n", window->name);
+			}
+		}
+		file->append("\n");
+	};
+	ImGui::AddSettingsHandler(&handler);
 }
 
 Editor::~Editor() {
@@ -208,33 +235,7 @@ void Editor::Organize(Scene* scene) {
 	DrawCanvasPanel();  // after the canvas can be removed
 	DrawLog();
 
-	ImGui::Begin("Render Setting");
-	ImGui::ColorEdit3("Clear Color", (float*)&m_engine.clearColor);
-	float gamma = m_engine.GetGamma();
-	if (ImGui::DragFloat("Gamma", &gamma, 0.1f, 0.0f, 10.0f)) {
-		m_engine.SetGamma(gamma);
-	}
-	float exposure = m_engine.GetExposure();
-	if (ImGui::DragFloat("Exposure", &exposure, 0.1f, 0.0f, 10.0f)) {
-		m_engine.SetExposure(exposure);
-	}
-	const auto getResolutionName = [](u32 resolution) { return resolution == 0 ? "Off" : std::to_string(resolution); };
-	const u32 shadowResolution   = m_engine.GetShadowResolution();
-	if (ImGui::BeginCombo("Shadow Resolution", getResolutionName(shadowResolution).c_str())) {
-		for (u32 resolution : {0, 512, 1024, 2048, 4096}) {
-			if (ImGui::Selectable(getResolutionName(resolution).c_str(), resolution == shadowResolution)) {
-				m_engine.SetShadowResolution(resolution);
-			}
-		}
-		ImGui::EndCombo();
-	}
-	ImGui::SetItemTooltip("Of the directional light. Higher is sharper, but slower");
-	ImGui::Checkbox("Show Collider", &m_engine.overlay.showCollider);
-	ImGui::Checkbox("Show Rigging Bone", &m_engine.overlay.showBone);
-	ImGui::Checkbox("Show Screen Space UI", &m_engine.showUI);
-	ImGui::SetItemTooltip("In the Viewport. While it is hidden, its buttons cannot be clicked there");
-	ImGui::End();
-
+	DrawRenderSetting();
 	GizmoInputHandle();
 	m_engine.overlay.showGrid = m_state != EditorState::Run;  // Run looks like the game
 
@@ -274,7 +275,40 @@ void Editor::DrawDockSpace() {
 		ImGui::DockBuilderFinish(dockSpace);
 	}
 
-	ImGui::DockSpaceOverViewport(dockSpace, window);
+	// the X of a group closes all of its windows, so only the tabs have one
+	ImGui::DockSpaceOverViewport(dockSpace, window, ImGuiDockNodeFlags_NoCloseButton);
+}
+
+void Editor::DrawRenderSetting() {
+	if (!m_renderSettingWindow.isOpen) {
+		return;
+	}
+	ImGui::Begin(m_renderSettingWindow.name, &m_renderSettingWindow.isOpen);
+	ImGui::ColorEdit3("Clear Color", (float*)&m_engine.clearColor);
+	float gamma = m_engine.GetGamma();
+	if (ImGui::DragFloat("Gamma", &gamma, 0.1f, 0.0f, 10.0f)) {
+		m_engine.SetGamma(gamma);
+	}
+	float exposure = m_engine.GetExposure();
+	if (ImGui::DragFloat("Exposure", &exposure, 0.1f, 0.0f, 10.0f)) {
+		m_engine.SetExposure(exposure);
+	}
+	const auto getResolutionName = [](u32 resolution) { return resolution == 0 ? "Off" : std::to_string(resolution); };
+	const u32 shadowResolution   = m_engine.GetShadowResolution();
+	if (ImGui::BeginCombo("Shadow Resolution", getResolutionName(shadowResolution).c_str())) {
+		for (u32 resolution : {0, 512, 1024, 2048, 4096}) {
+			if (ImGui::Selectable(getResolutionName(resolution).c_str(), resolution == shadowResolution)) {
+				m_engine.SetShadowResolution(resolution);
+			}
+		}
+		ImGui::EndCombo();
+	}
+	ImGui::SetItemTooltip("Of the directional light. Higher is sharper, but slower");
+	ImGui::Checkbox("Show Collider", &m_engine.overlay.showCollider);
+	ImGui::Checkbox("Show Rigging Bone", &m_engine.overlay.showBone);
+	ImGui::Checkbox("Show Screen Space UI", &m_engine.showUI);
+	ImGui::SetItemTooltip("In the Viewport. While it is hidden, its buttons cannot be clicked there");
+	ImGui::End();
 }
 
 // The messages of ENGINE_INFO, LOG_INFO and the levels above.
@@ -292,7 +326,10 @@ void Editor::DrawLog() {
 		m_logMessages.pop_front();
 	}
 
-	if (ImGui::Begin("Log")) {
+	if (!m_logWindow.isOpen) {
+		return;  // after the messages are taken, so that it has them when it is opened
+	}
+	if (ImGui::Begin(m_logWindow.name, &m_logWindow.isOpen)) {
 		if (ImGui::Button("Clear")) {
 			m_logMessages.clear();
 		}
@@ -346,11 +383,16 @@ void Editor::DrawLog() {
 
 // Shows the scene, and the gizmo of the selected entity on top of it.
 void Editor::DrawViewport() {
+	if (!m_viewportWindow.isOpen) {
+		m_viewportHovered = false;
+		m_engine.SetViewportMouse({0.0f, 0.0f}, false);
+		return;
+	}
 	if (std::exchange(m_focusViewport, false)) {
 		ImGui::SetNextWindowFocus();
 	}
 	// Input only knows the main window, so do not let the viewport leave it on its own
-	const ImGuiWindow* window = ImGui::FindWindowByName("Viewport");
+	const ImGuiWindow* window = ImGui::FindWindowByName(m_viewportWindow.name);
 	if (!window || !window->DockIsActive) {
 		ImGui::SetNextWindowViewport(ImGui::GetMainViewport()->ID);
 	}
@@ -362,7 +404,7 @@ void Editor::DrawViewport() {
 	}
 
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f, 0.0f});
-	const bool visible = ImGui::Begin("Viewport", nullptr, flags);
+	const bool visible = ImGui::Begin(m_viewportWindow.name, &m_viewportWindow.isOpen, flags);
 	ImGui::PopStyleVar();
 
 	m_viewportHovered    = false;
@@ -471,6 +513,12 @@ void Editor::DrawMenuBar(Scene* scene) {
 			}
 			if (ImGui::MenuItem("Save As...", "Ctrl+Shift+S", false, canEdit)) {
 				RequestFileAction(FileAction::SaveAs);
+			}
+			ImGui::EndMenu();
+		}
+		if (ImGui::BeginMenu("Window")) {
+			for (EditorWindow* window : m_windows) {
+				ImGui::MenuItem(window->name, nullptr, &window->isOpen);
 			}
 			ImGui::EndMenu();
 		}
@@ -687,7 +735,8 @@ void Editor::SetPlaying(EditorState state) {
 		m_engine.Stop();
 	} else {
 		m_engine.Play();
-		m_focusViewport = true;
+		m_viewportWindow.isOpen = true;
+		m_focusViewport         = true;
 	}
 	m_isChangingPlay = false;
 
@@ -817,7 +866,10 @@ void Editor::UpdateEditorCamera() {
 }
 
 void Editor::DrawProperties() {
-	ImGui::Begin("Properties");
+	if (!m_propertiesWindow.isOpen) {
+		return;
+	}
+	ImGui::Begin(m_propertiesWindow.name, &m_propertiesWindow.isOpen);
 	if (m_selectedEntity) {
 		DrawComponents(m_selectedEntity);
 	}
@@ -826,7 +878,10 @@ void Editor::DrawProperties() {
 }
 
 void Editor::DrawSceneHierarchy(Scene* scene) {
-	ImGui::Begin("Scene Hierarchy");
+	if (!m_sceneHierarchyWindow.isOpen) {
+		return;
+	}
+	ImGui::Begin(m_sceneHierarchyWindow.name, &m_sceneHierarchyWindow.isOpen);
 
 	EntityTree tree;
 	for (const auto& entity : scene->GetAllEntities()) {
@@ -1061,8 +1116,15 @@ Shared<Entity> Editor::GetCanvasEntity() {
 
 // Shows one canvas without the scene. This is the place to select, move and resize its elements.
 void Editor::DrawCanvasPanel() {
+	if (!m_canvasWindow.isOpen) {
+		m_isCanvasHovered = false;
+		m_elementDrag     = {};
+		m_isMovingCanvas  = false;
+		return;
+	}
+
 	// next to the Viewport, for a layout that was saved before there was this panel
-	if (const ImGuiWindow* viewport = ImGui::FindWindowByName("Viewport")) {
+	if (const ImGuiWindow* viewport = ImGui::FindWindowByName(m_viewportWindow.name)) {
 		ImGui::SetNextWindowDockID(viewport->DockId, ImGuiCond_FirstUseEver);
 	}
 
@@ -1070,7 +1132,7 @@ void Editor::DrawCanvasPanel() {
 	if (m_isCanvasHovered || m_elementDrag.isActive || m_isMovingCanvas) {
 		flags |= ImGuiWindowFlags_NoMove;
 	}
-	const bool visible = ImGui::Begin("Canvas", nullptr, flags);
+	const bool visible = ImGui::Begin(m_canvasWindow.name, &m_canvasWindow.isOpen, flags);
 	m_isCanvasHovered  = false;
 
 	const Shared<Entity> canvasEntity = GetCanvasEntity();

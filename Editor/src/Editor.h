@@ -51,6 +51,11 @@ class Editor : public EngineLayer {
 		Exit,
 	};
 
+	struct EditorWindow {
+		const char* name;
+		bool isOpen = true;
+	};
+
 	Engine& m_engine;
 	EditorState m_state = EditorState::Edit;
 
@@ -64,6 +69,16 @@ class Editor : public EngineLayer {
 	VkDescriptorPool m_descriptorPool = VK_NULL_HANDLE;
 	VkDescriptorSet m_viewportTexture = VK_NULL_HANDLE;
 	VkSampler m_textureSampler        = VK_NULL_HANDLE;
+
+	EditorWindow m_viewportWindow{"Viewport"};
+	EditorWindow m_canvasWindow{"Canvas"};
+	EditorWindow m_sceneHierarchyWindow{"Scene Hierarchy"};
+	EditorWindow m_propertiesWindow{"Properties"};
+	EditorWindow m_renderSettingWindow{"Render Setting"};
+	EditorWindow m_logWindow{"Log"};
+	// in the order of the Window menu
+	const std::array<EditorWindow*, 6> m_windows{&m_viewportWindow,   &m_canvasWindow,        &m_sceneHierarchyWindow,
+												 &m_propertiesWindow, &m_renderSettingWindow, &m_logWindow};
 
 	bool m_viewportHovered = false;
 	bool m_focusViewport   = false;  // at the next frame
@@ -120,6 +135,7 @@ class Editor : public EngineLayer {
 	std::string GetSceneText();
 	const std::string& GetSceneFilePath() const;  // of the same scene
 	bool HasUnsavedChanges() { return GetSceneText() != m_savedText; }
+	void SaveClosedWindows();
 	static void WindowCloseCallback(GLFWwindow* window);
 
 	void SetPlaying(EditorState state);
@@ -147,6 +163,7 @@ class Editor : public EngineLayer {
 	UIElement* GetSelectedElement();
 	Shared<Entity> GetCanvasEntity();
 	void DrawCanvasPanel();
+	void DrawRenderSetting();
 	void DrawLog();
 	void DrawCanvasCombo(const Shared<Entity>& canvasEntity);
 	void MoveCanvas(const glm::vec2& panelPosition, const glm::vec2& panelSize, const glm::vec2& canvasSize);
