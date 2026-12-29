@@ -14,14 +14,13 @@ IncludeDir = {}
 IncludeDir["Vulkan"]	= "Externals/Vulkan/include"
 IncludeDir["GLFW"]		= "Externals/GLFW/include"
 IncludeDir["spdlog"]	= "Externals/spdlog/include"
-IncludeDir["PhysX"]		= "Externals/PhysX/include"
+IncludeDir["PhysX"]		= "Externals/PhysX/physx/include"
 IncludeDir["glm"]		= "Externals/glm"
 IncludeDir["ImGui"]		= "Externals/ImGui"
 IncludeDir["ImGuizmo"]		= "Externals/ImGuizmo"
 
 LibDir = {}
 LibDir["Vulkan"]	= "Externals/Vulkan/lib"
-LibDir["PhysX"]		= "Externals/PhysX/lib"
 
 -- settings shared by Engine, Editor and Game
 function RavaProject(name, projectKind)
@@ -95,23 +94,22 @@ function RavaApp(name)
 
 	libdirs {
 		"%{LibDir.Vulkan}",
-		"%{LibDir.PhysX}/%{cfg.buildcfg}",
 	}
 
 	links {
 		"Engine",
 		"vulkan-1.lib",
 		"GLFW",
-		"PhysX_64.lib",
-		"PhysXCommon_64.lib",
-		"PhysXCooking_64.lib",
-		"PhysXFoundation_64.lib",
-		"PhysXPvdSDK_static_64.lib",
-		"PhysXExtensions_static_64.lib",
+		"PhysX",
+		"PhysXCommon",
+		"PhysXCooking",
+		"PhysXFoundation",
+		"PhysXPvdSDK",
+		"PhysXExtensions",
 	}
 
 	postbuildcommands {
-		"{COPY} ../%{LibDir.PhysX}/%{cfg.buildcfg}/*.dll \"../bin/" ..outputdir.. "/%{prj.name}/\"",
+		"{COPY} ../bin/" ..outputdir.. "/PhysX/*.dll \"../bin/" ..outputdir.. "/%{prj.name}/\"",
 	}
 end
 
@@ -169,3 +167,6 @@ group "Externals"
 		include "Externals/ImGui.lua"
 		include "Externals/ImGuizmo.lua"
 		include "Externals/GLFW.lua"
+
+group "Externals/PhysX"
+		include "Externals/PhysX.lua"

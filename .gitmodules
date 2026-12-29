@@ -13,3 +13,6 @@
 [submodule "Externals/ImGuizmo"]
 	path = Externals/ImGuizmo
 	url = https://github.com/ricky10099/ImGuizmo.git
+[submodule "Externals/PhysX"]
+	path = Externals/PhysX
+	url = https://github.com/NVIDIA-Omniverse/PhysX.git

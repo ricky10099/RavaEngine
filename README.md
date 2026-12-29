@@ -46,6 +46,10 @@ Open `RavaEngine.sln`. It has three projects:
 * `Editor`: Run the scenes with the editor | エディタ付きでシーンを実行する
 * `Game`: Run the game without the editor | エディタなしでゲームを実行する
 
+The libraries in `Externals` are built together with them. PhysX is a large one, so its download is about 200 MB and the first build takes a minute or two. Run `git submodule update --init` and `CreateProject.bat` again after a pull that changes a submodule.
+
+`Externals`のライブラリも一緒にビルドされる。PhysXは大きいため、ダウンロードは約200MBで、最初のビルドは1～2分かかる。サブモジュールが変わったプルの後は、`git submodule update --init`と`CreateProject.bat`をもう一度実行する。
+
 The first scene is chosen in `Game/src/Scenes/StartScene.cpp`.
 
 最初のシーンは`Game/src/Scenes/StartScene.cpp`で決める。
