@@ -1,0 +1,465 @@
+{
+	"version": 1,
+	"type": "FarmScene",
+	"entities": [
+		{
+			"name": "Rabbit",
+			"type": "Rabbit",
+			"components": {
+				"Transform": {
+					"position": [0.0, 0.5, 3.0],
+					"rotation": [0.0, 0.0, 0.0],
+					"scale": [1.0, 1.0, 1.0]
+				},
+				"RigidBody": {
+					"collider": "Box",
+					"trigger": false,
+					"dynamic": true,
+					"density": 1.0,
+					"offsetPosition": [0.0, 0.0, 0.0],
+					"offsetRotation": [0.0, 0.0, 0.0],
+					"freezeRotation": [true, true, true],
+					"material": {
+						"staticFriction": 0.0,
+						"dynamicFriction": 0.0,
+						"restitution": 0.0,
+						"frictionCombine": "Min",
+						"restitutionCombine": "Min"
+					}
+				}
+			}
+		},
+		{
+			"name": "Rabbit Model",
+			"type": "Entity",
+			"parent": 0,
+			"components": {
+				"Transform": {
+					"position": [0.0, -0.5, 0.0],
+					"rotation": [0.0, 0.0, 0.0],
+					"scale": [1.0, 1.0, 1.0]
+				},
+				"Model": {
+					"file": "Assets/Models/Rabbit/Rabbit.obj",
+					"enable": true,
+					"offset": {
+						"position": [0.0, 0.0, 0.0],
+						"rotation": [0.0, 0.0, 0.0],
+						"scale": [1.0, 1.0, 1.0]
+					}
+				}
+			}
+		},
+		{
+			"name": "Wolf",
+			"type": "Wolf",
+			"components": {
+				"Transform": {
+					"position": [-6.0, 0.5, -6.0],
+					"rotation": [0.0, 0.0, 0.0],
+					"scale": [1.0, 1.0, 1.0]
+				},
+				"RigidBody": {
+					"collider": "Box",
+					"trigger": false,
+					"dynamic": true,
+					"density": 1.0,
+					"offsetPosition": [0.0, 0.0, 0.0],
+					"offsetRotation": [0.0, 0.0, 0.0],
+					"freezeRotation": [true, true, true],
+					"material": {
+						"staticFriction": 0.0,
+						"dynamicFriction": 0.0,
+						"restitution": 0.0,
+						"frictionCombine": "Min",
+						"restitutionCombine": "Min"
+					}
+				}
+			}
+		},
+		{
+			"name": "Wolf Model",
+			"type": "Entity",
+			"parent": 2,
+			"components": {
+				"Transform": {
+					"position": [0.0, -0.5, 0.0],
+					"rotation": [0.0, 0.0, 0.0],
+					"scale": [1.0, 1.0, 1.0]
+				},
+				"Model": {
+					"file": "Assets/Models/Wolf/Wolf.obj",
+					"enable": true,
+					"offset": {
+						"position": [0.0, 0.0, 0.0],
+						"rotation": [0.0, 0.0, 0.0],
+						"scale": [1.0, 1.0, 1.0]
+					}
+				}
+			}
+		},
+		{
+			"name": "Farm",
+			"type": "Entity",
+			"components": {
+				"Transform": {
+					"position": [0.0, 0.0, 0.0],
+					"rotation": [0.0, 0.0, 0.0],
+					"scale": [1.0, 1.0, 1.0]
+				},
+				"Model": {
+					"file": "Assets/Models/Farm/Farm.obj",
+					"enable": true,
+					"offset": {
+						"position": [0.0, 0.0, 0.0],
+						"rotation": [0.0, 0.0, 0.0],
+						"scale": [1.0, 1.0, 1.0]
+					}
+				},
+				"RigidBody": {
+					"collider": "TriangleMesh",
+					"trigger": false,
+					"dynamic": false,
+					"density": 0.0,
+					"offsetPosition": [0.0, 0.0, 0.0],
+					"offsetRotation": [0.0, 0.0, 0.0],
+					"freezeRotation": [false, false, false]
+				}
+			}
+		},
+		{
+			"name": "Directional Light",
+			"type": "Entity",
+			"components": {
+				"Transform": {
+					"position": [0.0, 0.0, 0.0],
+					"rotation": [0.0, 0.0, 0.0],
+					"scale": [1.0, 1.0, 1.0]
+				},
+				"DirectionalLight": {
+					"color": [0.75, 0.8, 1.0],
+					"intensity": 1.6,
+					"direction": [-1.0, -2.0, -1.0]
+				}
+			}
+		},
+		{
+			"name": "Camera",
+			"type": "Entity",
+			"components": {
+				"Transform": {
+					"position": [0.0, 9.5, 11.5],
+					"rotation": [-0.7853982, 0.0, 0.0],
+					"scale": [1.0, 1.0, 1.0]
+				},
+				"Camera": {
+					"mainCamera": true,
+					"smoothTranslate": true,
+					"offset": {
+						"position": [0.0, 0.0, 0.0],
+						"rotation": [0.0, 0.0, 0.0],
+						"scale": [1.0, 1.0, 1.0]
+					},
+					"projection": "Perspective",
+					"perspectiveFov": 0.87266463,
+					"perspectiveNear": 0.1,
+					"perspectiveFar": 100.0,
+					"orthographicSize": 10.0,
+					"orthographicNear": -1.0,
+					"orthographicFar": 1.0,
+					"fixedAspect": false
+				}
+			}
+		},
+		{
+			"name": "Title Canvas",
+			"type": "Entity",
+			"components": {
+				"Transform": {
+					"position": [0.0, 0.0, 0.0],
+					"rotation": [0.0, 0.0, 0.0],
+					"scale": [1.0, 1.0, 1.0]
+				},
+				"Canvas": {
+					"enable": true,
+					"space": "Screen",
+					"referenceResolution": [1920.0, 1080.0],
+					"order": 0,
+					"offset": [0.0, 2.0, 0.0],
+					"worldWidth": 2.0,
+					"billboard": true,
+					"constantSize": false,
+					"hiddenByObjects": true,
+					"elements": [
+						{
+							"type": "Button",
+							"name": "Start Button",
+							"enable": true,
+							"anchor": [0.5, 0.5],
+							"position": [0.0, 230.0],
+							"size": [420.0, 110.0],
+							"color": [0.9, 0.45, 0.1, 1.0],
+							"file": "",
+							"fillAmount": 1.0,
+							"interactable": true,
+							"hoverColor": [0.85, 0.85, 0.85, 1.0],
+							"pressedColor": [0.65, 0.65, 0.65, 1.0],
+							"disabledColor": [0.5, 0.5, 0.5, 0.5],
+							"textColor": [1.0, 1.0, 1.0, 1.0],
+							"text": "開始",
+							"font": "",
+							"fontSize": 52.0,
+							"alignment": [0.5, 0.5]
+						},
+						{
+							"type": "Text",
+							"name": "Title Text",
+							"enable": true,
+							"anchor": [0.5, 0.5],
+							"position": [0.0, -190.0],
+							"size": [1400.0, 180.0],
+							"color": [1.0, 0.6, 0.2, 1.0],
+							"text": "兔仔執蘿蔔",
+							"font": "",
+							"fontSize": 150.0,
+							"alignment": [0.5, 0.5]
+						},
+						{
+							"type": "Text",
+							"name": "Help Text",
+							"enable": true,
+							"anchor": [0.5, 0.5],
+							"position": [0.0, 30.0],
+							"size": [1400.0, 140.0],
+							"color": [1.0, 1.0, 1.0, 1.0],
+							"text": "WASD 或者方向鍵行\n時間完之前執得越多越好，小心隻狼！",
+							"font": "",
+							"fontSize": 44.0,
+							"alignment": [0.5, 0.5]
+						},
+						{
+							"type": "Image",
+							"name": "Background",
+							"enable": true,
+							"anchor": [0.5, 0.5],
+							"position": [0.0, 0.0],
+							"size": [6000.0, 3000.0],
+							"color": [0.0, 0.0, 0.0, 0.45],
+							"file": "",
+							"fillAmount": 1.0,
+							"blocksButtons": false
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "Play Canvas",
+			"type": "Entity",
+			"components": {
+				"Transform": {
+					"position": [0.0, 0.0, 0.0],
+					"rotation": [0.0, 0.0, 0.0],
+					"scale": [1.0, 1.0, 1.0]
+				},
+				"Canvas": {
+					"enable": false,
+					"space": "Screen",
+					"referenceResolution": [1920.0, 1080.0],
+					"order": 0,
+					"offset": [0.0, 2.0, 0.0],
+					"worldWidth": 2.0,
+					"billboard": true,
+					"constantSize": false,
+					"hiddenByObjects": true,
+					"elements": [
+						{
+							"type": "Text",
+							"name": "Score Label",
+							"enable": true,
+							"anchor": [0.0, 0.0],
+							"position": [40.0, 30.0],
+							"size": [130.0, 70.0],
+							"color": [1.0, 0.6, 0.2, 1.0],
+							"text": "蘿蔔",
+							"font": "",
+							"fontSize": 48.0,
+							"alignment": [0.0, 0.5]
+						},
+						{
+							"type": "Text",
+							"name": "Score Text",
+							"enable": true,
+							"anchor": [0.0, 0.0],
+							"position": [170.0, 30.0],
+							"size": [200.0, 70.0],
+							"color": [1.0, 1.0, 1.0, 1.0],
+							"text": "0",
+							"font": "",
+							"fontSize": 64.0,
+							"alignment": [0.0, 0.5]
+						},
+						{
+							"type": "Text",
+							"name": "Time Text",
+							"enable": true,
+							"anchor": [0.5, 0.0],
+							"position": [0.0, 20.0],
+							"size": [300.0, 100.0],
+							"color": [1.0, 1.0, 1.0, 1.0],
+							"text": "60",
+							"font": "",
+							"fontSize": 90.0,
+							"alignment": [0.5, 0.5]
+						},
+						{
+							"type": "Image",
+							"name": "HP Bar",
+							"enable": true,
+							"anchor": [1.0, 0.0],
+							"position": [-40.0, 45.0],
+							"size": [320.0, 40.0],
+							"color": [0.9, 0.2, 0.2, 1.0],
+							"file": "",
+							"fillAmount": 1.0,
+							"blocksButtons": false
+						},
+						{
+							"type": "Image",
+							"name": "HP Background",
+							"enable": true,
+							"anchor": [1.0, 0.0],
+							"position": [-34.0, 39.0],
+							"size": [332.0, 52.0],
+							"color": [0.0, 0.0, 0.0, 0.55],
+							"file": "",
+							"fillAmount": 1.0,
+							"blocksButtons": false
+						},
+						{
+							"type": "Text",
+							"name": "HP Label",
+							"enable": true,
+							"anchor": [1.0, 0.0],
+							"position": [-385.0, 30.0],
+							"size": [90.0, 70.0],
+							"color": [1.0, 1.0, 1.0, 1.0],
+							"text": "HP",
+							"font": "",
+							"fontSize": 48.0,
+							"alignment": [1.0, 0.5]
+						}
+					]
+				}
+			}
+		},
+		{
+			"name": "Result Canvas",
+			"type": "Entity",
+			"components": {
+				"Transform": {
+					"position": [0.0, 0.0, 0.0],
+					"rotation": [0.0, 0.0, 0.0],
+					"scale": [1.0, 1.0, 1.0]
+				},
+				"Canvas": {
+					"enable": false,
+					"space": "Screen",
+					"referenceResolution": [1920.0, 1080.0],
+					"order": 0,
+					"offset": [0.0, 2.0, 0.0],
+					"worldWidth": 2.0,
+					"billboard": true,
+					"constantSize": false,
+					"hiddenByObjects": true,
+					"elements": [
+						{
+							"type": "Button",
+							"name": "Start Button",
+							"enable": true,
+							"anchor": [0.5, 0.5],
+							"position": [0.0, 230.0],
+							"size": [420.0, 110.0],
+							"color": [0.9, 0.45, 0.1, 1.0],
+							"file": "",
+							"fillAmount": 1.0,
+							"interactable": true,
+							"hoverColor": [0.85, 0.85, 0.85, 1.0],
+							"pressedColor": [0.65, 0.65, 0.65, 1.0],
+							"disabledColor": [0.5, 0.5, 0.5, 0.5],
+							"textColor": [1.0, 1.0, 1.0, 1.0],
+							"text": "再玩一次",
+							"font": "",
+							"fontSize": 52.0,
+							"alignment": [0.5, 0.5]
+						},
+						{
+							"type": "Text",
+							"name": "Time Up Text",
+							"enable": true,
+							"anchor": [0.5, 0.5],
+							"position": [0.0, -260.0],
+							"size": [1400.0, 150.0],
+							"color": [1.0, 0.6, 0.2, 1.0],
+							"text": "時間到！",
+							"font": "",
+							"fontSize": 120.0,
+							"alignment": [0.5, 0.5]
+						},
+						{
+							"type": "Text",
+							"name": "Caught Text",
+							"enable": false,
+							"anchor": [0.5, 0.5],
+							"position": [0.0, -260.0],
+							"size": [1400.0, 150.0],
+							"color": [1.0, 0.35, 0.3, 1.0],
+							"text": "俾隻狼捉到喇！",
+							"font": "",
+							"fontSize": 120.0,
+							"alignment": [0.5, 0.5]
+						},
+						{
+							"type": "Text",
+							"name": "Score Text",
+							"enable": true,
+							"anchor": [0.5, 0.5],
+							"position": [0.0, -60.0],
+							"size": [600.0, 190.0],
+							"color": [1.0, 1.0, 1.0, 1.0],
+							"text": "0",
+							"font": "",
+							"fontSize": 170.0,
+							"alignment": [0.5, 0.5]
+						},
+						{
+							"type": "Text",
+							"name": "Score Label",
+							"enable": true,
+							"anchor": [0.5, 0.5],
+							"position": [0.0, 80.0],
+							"size": [600.0, 80.0],
+							"color": [1.0, 1.0, 1.0, 1.0],
+							"text": "個蘿蔔",
+							"font": "",
+							"fontSize": 56.0,
+							"alignment": [0.5, 0.5]
+						},
+						{
+							"type": "Image",
+							"name": "Background",
+							"enable": true,
+							"anchor": [0.5, 0.5],
+							"position": [0.0, 0.0],
+							"size": [6000.0, 3000.0],
+							"color": [0.0, 0.0, 0.0, 0.45],
+							"file": "",
+							"fillAmount": 1.0,
+							"blocksButtons": false
+						}
+					]
+				}
+			}
+		}
+	]
+}
