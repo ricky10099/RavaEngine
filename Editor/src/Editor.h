@@ -3,6 +3,7 @@
 #include "Rava/Core/EngineLayer.h"
 #include "Rava/Scene/Scene.h"
 #include "Rava/Scene/Camera.h"
+#include "AssetsPanel.h"
 
 namespace Rava {
 class Engine;
@@ -62,7 +63,8 @@ class Editor : public EngineLayer {
 	FileAction m_fileAction    = FileAction::None;  // done by the next Update
 	FileAction m_waitingAction = FileAction::None;  // waits for the answer about unsaved changes
 	bool m_saveBeforeAction    = false;
-	std::string m_savedText;  // the scene when it was loaded or saved
+	std::string m_sceneToLoad;  // empty when the user chooses the file
+	std::string m_savedText;    // the scene when it was loaded or saved
 	std::string m_errorMessage;
 	bool m_isChangingPlay = false;
 
@@ -75,10 +77,12 @@ class Editor : public EngineLayer {
 	EditorWindow m_sceneHierarchyWindow{"Scene Hierarchy"};
 	EditorWindow m_propertiesWindow{"Properties"};
 	EditorWindow m_renderSettingWindow{"Render Setting"};
+	EditorWindow m_assetsWindow{"Assets"};
 	EditorWindow m_logWindow{"Log"};
 	// in the order of the Window menu
-	const std::array<EditorWindow*, 6> m_windows{&m_viewportWindow,   &m_canvasWindow,        &m_sceneHierarchyWindow,
-												 &m_propertiesWindow, &m_renderSettingWindow, &m_logWindow};
+	const std::array<EditorWindow*, 7> m_windows{&m_viewportWindow,   &m_canvasWindow,        &m_sceneHierarchyWindow,
+												 &m_propertiesWindow, &m_renderSettingWindow, &m_assetsWindow,
+												 &m_logWindow};
 
 	bool m_viewportHovered = false;
 	bool m_focusViewport   = false;  // at the next frame
@@ -112,6 +116,8 @@ class Editor : public EngineLayer {
 	glm::vec2 m_lastClick{-1.0f};            // where an element was selected
 	ElementDrag m_elementDrag;
 
+	AssetsPanel m_assetsPanel;
+
 	std::deque<LogMessage> m_logMessages;
 	std::array<bool, 3> m_showLog{true, true, true};  // Info, Warn and Error
 
@@ -127,7 +133,7 @@ class Editor : public EngineLayer {
    private:
 	void DrawMenuBar(Scene* scene);
 	void DrawFilePopups(Scene* scene);
-	void RequestFileAction(FileAction action);
+	void RequestFileAction(FileAction action, const std::string& sceneToLoad = "");
 	void RunFileAction();
 	void NewScene();
 	void OpenScene(const std::string& filePath);
@@ -159,12 +165,19 @@ class Editor : public EngineLayer {
 	void DrawSceneHierarchy(Scene* scene);
 	bool DrawGizmo(const glm::vec2& position, const glm::vec2& size);
 	void DrawGizmoButtons(const glm::vec2& position, const glm::vec2& size);
-	Shared<Entity> PickEntity(const glm::vec2& position, const glm::vec2& size);
+	// also returns the point that was hit
+	Shared<Entity> PickEntity(const glm::vec2& position, const glm::vec2& size, glm::vec3* point = nullptr);
+	std::pair<glm::vec3, glm::vec3> GetMouseLine(const glm::vec2& position, const glm::vec2& size) const;
+	glm::vec3 GetDropPosition(const glm::vec2& position, const glm::vec2& size);
 	UIElement* GetSelectedElement();
 	Shared<Entity> GetCanvasEntity();
 	void DrawCanvasPanel();
 	void DrawRenderSetting();
+	void DrawAssets();
 	void DrawLog();
+	// These are false or nullptr, with an error message, when the file cannot be loaded.
+	bool SetAsset(Entity& entity, const std::string& filePath);  // adds the component, or changes the file of it
+	Shared<Entity> CreateEntityFromAsset(Scene* scene, const std::string& filePath, const glm::vec3& position);
 	void DrawCanvasCombo(const Shared<Entity>& canvasEntity);
 	void MoveCanvas(const glm::vec2& panelPosition, const glm::vec2& panelSize, const glm::vec2& canvasSize);
 	void SelectElement(const Shared<Entity>& canvasEntity, const glm::vec2& position);

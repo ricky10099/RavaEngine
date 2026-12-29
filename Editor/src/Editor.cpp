@@ -31,6 +31,7 @@ constexpr auto SCENES_DIR     = "Assets/Scenes";
 constexpr auto ENTITY_PAYLOAD = "Entity";  // a pointer to the one that is dragged
 constexpr float GIZMO_SIZE    = 64.0f;     // in pixels
 constexpr float CLICK_SIZE    = 3.0f;      // in pixels, moving the mouse further than this is not a click
+constexpr float DROP_DISTANCE = 5.0f;      // in meters from the camera, for a file that is dropped on the sky
 Editor* s_instance            = nullptr;   // for the callback of the window
 
 constexpr std::array LOG_LEVELS{"Info", "Warn", "Error"};
@@ -43,6 +44,18 @@ constexpr std::array LOG_COLORS{
 // The index in LOG_LEVELS, Critical is shown as an Error.
 int GetLevelIndex(const LogMessage& message) {
 	return std::clamp(static_cast<int>(message.level) - static_cast<int>(spdlog::level::info), 0, 2);
+}
+
+// The path of the file of the Assets panel that is dropped on this area of the current window.
+std::optional<std::string> GetDroppedAsset(const ImRect& area) {
+	std::optional<std::string> filePath;
+	if (ImGui::BeginDragDropTargetCustom(area, ImGui::GetID("Dropped Asset"))) {
+		if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(AssetsPanel::PAYLOAD)) {
+			filePath = static_cast<const char*>(payload->Data);
+		}
+		ImGui::EndDragDropTarget();
+	}
+	return filePath;
 }
 }  // namespace
 
@@ -233,6 +246,7 @@ void Editor::Organize(Scene* scene) {
 	DrawSceneHierarchy(scene);
 	DrawViewport();
 	DrawCanvasPanel();  // after the canvas can be removed
+	DrawAssets();
 	DrawLog();
 
 	DrawRenderSetting();
@@ -274,6 +288,10 @@ void Editor::DrawDockSpace() {
 		ImGui::DockBuilderDockWindow("Log", bottom);
 		ImGui::DockBuilderFinish(dockSpace);
 	}
+	const ImGuiWindowSettings* log = ImGui::FindWindowSettingsByID(ImHashStr("Log"));
+	if (log && !ImGui::FindWindowSettingsByID(ImHashStr("Assets"))) {
+		ImGui::DockBuilderDockWindow("Assets", log->DockId);  // a tab next to it
+	}
 
 	// the X of a group closes all of its windows, so only the tabs have one
 	ImGui::DockSpaceOverViewport(dockSpace, window, ImGuiDockNodeFlags_NoCloseButton);
@@ -309,6 +327,82 @@ void Editor::DrawRenderSetting() {
 	ImGui::Checkbox("Show Screen Space UI", &m_engine.showUI);
 	ImGui::SetItemTooltip("In the Viewport. While it is hidden, its buttons cannot be clicked there");
 	ImGui::End();
+}
+
+void Editor::DrawAssets() {
+	if (!m_assetsWindow.isOpen) {
+		return;
+	}
+	if (ImGui::Begin(m_assetsWindow.name, &m_assetsWindow.isOpen)) {
+		const std::string openedFile = m_assetsPanel.Draw(m_textureSampler);
+		if (GetAssetType(openedFile) == AssetType::Scene && m_state == EditorState::Edit) {
+			RequestFileAction(FileAction::Load, openedFile);
+		}
+	}
+	ImGui::End();
+}
+
+bool Editor::SetAsset(Entity& entity, const std::string& filePath) {
+	bool isLoaded = false;
+	switch (GetAssetType(filePath)) {
+		case AssetType::Model: {
+			Component::Model model(filePath);
+			isLoaded = model.model != nullptr;
+			if (!isLoaded) {
+				break;
+			}
+			if (entity.HasComponent<Component::Model>()) {
+				auto* current = entity.GetComponent<Component::Model>();
+				model.offset  = current->offset;
+				model.color   = current->color;
+				model.enable  = current->enable;
+				*current      = std::move(model);
+			} else {
+				entity.AddComponent<Component::Model>(std::move(model));
+			}
+			if (entity.HasComponent<Component::RigidBody>()) {
+				entity.GetComponent<Component::RigidBody>()->CreateActor(entity);  // the collider has the size of the model
+			}
+			break;
+		}
+		case AssetType::Sound: {
+			Component::AudioSource source(filePath);
+			isLoaded = source.sound != nullptr;
+			if (!isLoaded) {
+				break;
+			}
+			if (entity.HasComponent<Component::AudioSource>()) {
+				entity.GetComponent<Component::AudioSource>()->SetFile(filePath);
+			} else {
+				entity.AddComponent<Component::AudioSource>(std::move(source));
+			}
+			break;
+		}
+		default:
+			break;
+	}
+	if (!isLoaded) {
+		m_errorMessage = "Could not load " + filePath + ".\nThe reason is in the log.";
+	}
+	return isLoaded;
+}
+
+Shared<Entity> Editor::CreateEntityFromAsset(Scene* scene, const std::string& filePath, const glm::vec3& position) {
+	auto entity = scene->CreateEntity<Entity>(PathToUtf8(Utf8ToPath(filePath).stem()));
+	if (!SetAsset(*entity, filePath)) {
+		entity->Destroy();
+		return nullptr;
+	}
+
+	entity->SetPosition(position);
+	if (entity->HasComponent<Component::Model>()) {
+		// the origin of a model can be anywhere, so put its lowest point there
+		const float bottom = entity->GetComponent<Component::Model>()->model->GetBounds().lower.y;
+		entity->Translate({0.0f, -bottom, 0.0f});
+	}
+	m_selectedEntity  = entity;
+	m_selectedElement = nullptr;
+	return entity;
 }
 
 // The messages of ENGINE_INFO, LOG_INFO and the levels above.
@@ -418,6 +512,14 @@ void Editor::DrawViewport() {
 		m_viewportHovered = ImGui::IsItemHovered();
 		if (m_viewportHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
 			ImGui::SetWindowFocus();  // so that the keys for the camera are not typed into a text field
+		}
+		if (m_state != EditorState::Run) {  // the mouse belongs to the game there
+			const ImRect area(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+			if (const auto filePath = GetDroppedAsset(area)) {
+				CreateEntityFromAsset(
+					m_engine.GetCurrentScene(), *filePath, GetDropPosition({position.x, position.y}, size)
+				);
+			}
 		}
 
 		bool isMouseOverScene = m_viewportHovered;
@@ -592,7 +694,8 @@ void Editor::WindowCloseCallback(GLFWwindow* window) {
 	}
 }
 
-void Editor::RequestFileAction(FileAction action) {
+void Editor::RequestFileAction(FileAction action, const std::string& sceneToLoad) {
+	m_sceneToLoad = sceneToLoad;
 	const bool losesChanges = action == FileAction::New || action == FileAction::Load;
 	if (losesChanges && HasUnsavedChanges()) {
 		m_waitingAction = action;
@@ -613,8 +716,8 @@ void Editor::RunFileAction() {
 			NewScene();
 			break;
 		case FileAction::Load: {
-			std::string filePath;
-			if (OpenFileDialog(filePath, SCENES_DIR, L"json")) {
+			std::string filePath = std::exchange(m_sceneToLoad, "");
+			if (!filePath.empty() || OpenFileDialog(filePath, SCENES_DIR, L"json")) {
 				OpenScene(ToRelativePath(filePath));
 			}
 			break;
@@ -872,6 +975,9 @@ void Editor::DrawProperties() {
 	ImGui::Begin(m_propertiesWindow.name, &m_propertiesWindow.isOpen);
 	if (m_selectedEntity) {
 		DrawComponents(m_selectedEntity);
+		if (const auto filePath = GetDroppedAsset(ImGui::GetCurrentWindow()->InnerRect)) {
+			SetAsset(*m_selectedEntity, *filePath);
+		}
 	}
 
 	ImGui::End();
@@ -904,6 +1010,9 @@ void Editor::DrawSceneHierarchy(Scene* scene) {
 			};
 		}
 		ImGui::EndDragDropTarget();
+	}
+	if (const auto filePath = GetDroppedAsset(ImGui::GetCurrentWindow()->InnerRect)) {
+		change = [this, scene, filePath] { CreateEntityFromAsset(scene, *filePath, glm::vec3(0.0f)); };
 	}
 
 	if (change) {
@@ -1037,16 +1146,37 @@ void Editor::DrawGizmoButtons(const glm::vec2& position, const glm::vec2& size) 
 	}
 }
 
-// The nearest entity under the mouse, nullptr when there is none. Entities that draw nothing cannot be picked.
-Shared<Entity> Editor::PickEntity(const glm::vec2& position, const glm::vec2& size) {
-	// what is under the mouse is a line from the near to the far side of what the camera sees
+// What is under the mouse is a line from the near to the far side of what the camera sees.
+std::pair<glm::vec3, glm::vec3> Editor::GetMouseLine(const glm::vec2& position, const glm::vec2& size) const {
 	const ImVec2 mouse          = ImGui::GetMousePos();
 	const glm::vec2 clip        = {(mouse.x - position.x) / size.x * 2.0f - 1.0f, 1.0f - (mouse.y - position.y) / size.y * 2.0f};
 	const glm::mat4 clipToWorld = glm::inverse(m_editorCamera.GetProjection() * m_editorCamera.GetView());
 	glm::vec4 start             = clipToWorld * glm::vec4(clip, 0.0f, 1.0f);
 	glm::vec4 end               = clipToWorld * glm::vec4(clip, 1.0f, 1.0f);
-	start /= start.w;
-	end /= end.w;
+	return {glm::vec3(start / start.w), glm::vec3(end / end.w)};
+}
+
+// The entity or the ground under the mouse, otherwise a place in front of the camera.
+glm::vec3 Editor::GetDropPosition(const glm::vec2& position, const glm::vec2& size) {
+	glm::vec3 point;
+	if (PickEntity(position, size, &point)) {
+		return point;
+	}
+
+	const auto [start, end] = GetMouseLine(position, size);
+	const float height      = start.y - end.y;
+	const float ground      = height != 0.0f ? start.y / height : -1.0f;  // where the line is at Y = 0, from 0 to 1
+	if (ground >= 0.0f && ground <= 1.0f) {
+		return glm::mix(start, end, ground);
+	}
+	return start + glm::normalize(end - start) * DROP_DISTANCE;
+}
+
+// The nearest entity under the mouse, nullptr when there is none. Entities that draw nothing cannot be picked.
+Shared<Entity> Editor::PickEntity(const glm::vec2& position, const glm::vec2& size, glm::vec3* point) {
+	const auto [startPoint, endPoint] = GetMouseLine(position, size);
+	const glm::vec4 start(startPoint, 1.0f);
+	const glm::vec4 end(endPoint, 1.0f);
 
 	Shared<Entity> nearestEntity;
 	float nearest       = 1.0f;
@@ -1079,6 +1209,9 @@ Shared<Entity> Editor::PickEntity(const glm::vec2& position, const glm::vec2& si
 				checkHit(entity, hit);
 			}
 		}
+	}
+	if (nearestEntity && point) {
+		*point = glm::mix(startPoint, endPoint, nearest);
 	}
 	return nearestEntity;
 }
