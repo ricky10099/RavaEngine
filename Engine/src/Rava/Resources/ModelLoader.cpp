@@ -236,10 +236,11 @@ void ModelLoader::LoadNode(const ufbx_node* fbxNode) {
 			meshes.resize(numMeshesBefore + meshCount);
 			for (u32 partIndex = 0; partIndex < meshCount; ++partIndex) {
 				Mesh& mesh = meshes[numMeshesBefore + partIndex];
-				LoadMesh(fbxNode, partIndex, mesh);
-				std::string materialName = fbxNode->mesh->materials.data[partIndex]->name.data;
-				u32 materialIndex        = m_materialNameToIndex[materialName];
-				AssignMaterial(mesh, materialIndex);
+				// without materials there is still one part
+				const bool hasMaterial           = partIndex < fbxNode->materials.count;
+				const ufbx_material* fbxMaterial = hasMaterial ? fbxNode->materials[partIndex] : nullptr;
+				LoadMesh(fbxNode, partIndex, fbxMaterial, mesh);
+				AssignMaterial(mesh, fbxMaterial ? static_cast<int>(m_materialNameToIndex[fbxMaterial->name.data]) : -1);
 			}
 		}
 	}
@@ -249,7 +250,9 @@ void ModelLoader::LoadNode(const ufbx_node* fbxNode) {
 	}
 }
 
-void ModelLoader::LoadMesh(const ufbx_node* fbxNode, const u32 partIndex, Mesh& mesh) {
+void ModelLoader::LoadMesh(
+	const ufbx_node* fbxNode, const u32 partIndex, const ufbx_material* fbxMaterial, Mesh& mesh
+) {
 	ufbx_mesh* fbxMesh                = fbxNode->mesh;
 	const ufbx_mesh_part& fbxMeshPart = fbxNode->mesh->material_parts[partIndex];
 	size_t faceCount                  = fbxMeshPart.num_faces;
@@ -267,12 +270,11 @@ void ModelLoader::LoadMesh(const ufbx_node* fbxNode, const u32 partIndex, Mesh& 
 	mesh.indexCount    = 0;
 	mesh.instanceCount = m_instanceCount;
 
-	ufbx_material_map& baseColorMap = fbxNode->materials[partIndex]->pbr.base_color;
-	glm::vec4 diffuseColor =
-		baseColorMap.has_value ? glm::vec4(
-			baseColorMap.value_vec4.x, baseColorMap.value_vec4.y, baseColorMap.value_vec4.z, baseColorMap.value_vec4.w
-		)
-							   : glm::vec4(1.0f);
+	glm::vec4 diffuseColor{1.0f};
+	if (fbxMaterial && fbxMaterial->pbr.base_color.has_value) {
+		const ufbx_vec4& baseColor = fbxMaterial->pbr.base_color.value_vec4;
+		diffuseColor               = glm::vec4(baseColor.x, baseColor.y, baseColor.z, baseColor.w);
+	}
 
 #pragma region Vertices
 	bool hasTangents            = fbxMesh->vertex_tangent.exists;
@@ -433,16 +435,16 @@ void ModelLoader::LoadMesh(const ufbx_node* fbxNode, const u32 partIndex, Mesh& 
 void ModelLoader::AssignMaterial(Mesh& mesh, const int materialIndex) {
 	// material
 	{
-		if (!(static_cast<size_t>(materialIndex) < materials.size())) {
-			ENGINE_ERROR("AssignMaterial: materialIndex must be less than materials.size()");
-		}
-
 		Material& material = mesh.material;
 
 		// material
-		if (materialIndex != -1) {
+		if (materialIndex == -1) {
+			material.pbrMaterial.roughness = 1.0f;  // the file has none, so white and not shiny
+		} else if (static_cast<size_t>(materialIndex) < materials.size()) {
 			material = materials[materialIndex];
 			// material.materialTextures = m_materialTextures[materialIndex];
+		} else {
+			ENGINE_ERROR("AssignMaterial: materialIndex must be less than materials.size()");
 		}
 
 		// create material descriptor
